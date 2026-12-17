@@ -1,0 +1,15 @@
+:root { --bg:#dde3ea; --panel:#fff; --line:#9aa7b0; --accent:#1e5fa8; }
+* { box-sizing: border-box; }
+body { margin:0; font-family:Arial, sans-serif; background:var(--bg); }
+#layout { display:flex; height:100vh; }
+#sidebar { width:210px; background:var(--panel); border-right:1px solid var(--line); overflow:auto; }
+#sidebar h3 { margin:0; padding:8px 10px; font-size:14px; border-bottom:1px solid var(--line); }
+#partList { list-style:none; margin:0; padding:0; }
+#partList li { padding:8px 12px; cursor:pointer; font-size:13px; border-bottom:1px solid #eee; }
+#partList li:hover { background:#f0f4f8; }
+#partList li.sel { background:#e8f0fa; font-weight:bold; }
+#viewport { flex:1; position:relative; }
+#params { width:260px; background:var(--panel); border-left:1px solid var(--line); padding:10px; font-size:13px; overflow:auto; }
+#params h3 { margin:0 0 4px; font-size:14px; }
+#params label { display:block; margin-top:10px; }
+#params input[type=range] { width:100%; }

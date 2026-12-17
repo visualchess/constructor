@@ -1,0 +1,242 @@
+{
+  "entries": [
+    {
+      "v": "1.3.6",
+      "date": "14.12.2026 12:22",
+      "by": "OpenCode@KO",
+      "files": [
+        "lib/contouropt.js",
+        "lib/profile.js",
+        "editor.html"
+      ],
+      "what": "«Оптимизация контура» больше не сортирует точки по z: она работает в том же порядке обхода, что и шаг 7. На вертикальных кромках (фланец, торец) сортировка меняла соседние точки местами, и направляющие Безье снова попадали на чужие сегменты — теперь порядок точек, ключи u<id> и сегменты совпадают во всех трёх местах (шаг 7, buildLoop, оптимизатор). Проверено: после оптимизации число точек не меняется, порядок сохраняется, петель нет",
+      "where": "coSorted(), coOptimize(), contourOptimizeApply(), buildLoop()"
+    },
+    {
+      "v": "1.3.5",
+      "date": "14.12.2026 12:05",
+      "by": "OpenCode@KO",
+      "files": [
+        "lib/mask.js",
+        "lib/history.js",
+        "editor.html"
+      ],
+      "what": "«Записать профиль в контур» теперь сохраняет сессию, поэтому после перезагрузки восстанавливается новый контур, а не прежний. Цепочка, которую получил подгонщик, тоже сохраняется в сессии; экспорт CSV по умолчанию открывается на ней и работает после перезагрузки",
+      "where": "mCommit(), sessionRecord(), restoreSession(), mBoundaryCSV(), mBoundaryExportOpen()"
+    },
+    {
+      "v": "1.3.4",
+      "date": "14.12.2026 11:59",
+      "by": "OpenCode@KO",
+      "files": [
+        "lib/profile.js",
+        "lib/mask.js",
+        "tests/cubicfit-golden.js",
+        "editor.html"
+      ],
+      "what": "Исправлена сборка контура: порядок обхода точек сохраняется на вертикальных кромках, поэтому управляющие точки Безье больше не попадают на соседние сегменты (устранены скачки и петли на фланце). Проверка петель ищет настоящее самопересечение, а не S-изгиб, и не заменяет кривую гребень-катание хордой с ошибкой до 12 px. Экспорт CSV по умолчанию отдаёт цепочку, которую реально получает подгонщик. Добавлен золотой тест ядра: результат совпадает с демо (23 сегмента, 6 хорд, MSE 0.524652)",
+      "where": "buildLoop(), hasBezierLoop(), mBoundaryExportOpen(), tests/cubicfit-golden.js"
+    },
+    {
+      "v": "1.3.3",
+      "date": "11.12.2026 14:20",
+      "by": "OpenCode@KO",
+      "files": [
+        "lib/cubicfit.js",
+        "lib/mask.js",
+        "editor.html"
+      ],
+      "what": "Подгонщик приведён к полной эквивалентности демо: исправлен знак концевой касательной t2, чистка выбросов/стыковка/защита петель/допуск и порядок цепочки как в демо; добавлен протокол шагов Безье в лог и карточку шага 7",
+      "where": "fitCubicPolyline(), endTangentsFor->t2, step7 mAutoRun(), mCommit()"
+    },
+    {
+      "v": "1.3.2",
+      "date": "11.12.2026 13:26",
+      "by": "OpenCode@KO",
+      "files": [
+        "lib/mask.js",
+        "lib/history.js",
+        "editor.html"
+      ],
+      "what": "Кнопка выгрузки границы теперь всегда открывает окно и показывает причину, если границы нет; статус вынесен на вкладку Контур; цепочка границы сохраняется в сессию и доступна после перезагрузки",
+      "where": "mBoundaryExportOpen(), mBoundaryNote(), sessionRecord(), restoreSession()"
+    },
+    {
+      "v": "1.3.1",
+      "date": "11.12.2026 13:08",
+      "by": "OpenCode@KO",
+      "files": [
+        "lib/mask.js",
+        "editor.html"
+      ],
+      "what": "Добавлена кнопка «Вывести границу (CSV)…»: экспорт исходной цепочки findContours или цепочки после срезки/склейки в формате демо fitCubicBezier.html (X<TAB>Y) через окно с копированием и скачиванием",
+      "where": "mBoundaryExportOpen(), mBoundaryCSV(), initMask()"
+    },
+    {
+      "v": "1.3.0",
+      "date": "11.12.2026 12:00",
+      "by": "OpenCode@KO",
+      "files": [
+        "lib/cubicfit.js",
+        "lib/mask.js",
+        "lib/contouropt.js",
+        "lib/dump.js",
+        "dump_server.py",
+        "editor.html"
+      ],
+      "what": "Встроен алгоритм подгонки кубическими Безье: шаг 7 строит контур жадным фиттингом со срезкой артефактных гребней до разбиения; «Оптимизация контура» теперь подбирает концы сегментов с сохранением числа точек и показывает СКО/степени свободы; дампы 1/2/3 пишутся всегда поверх",
+      "where": "CubicFit.fitCubicPolyline(), mCutRidges(), step7 mAutoRun(), mCommit(), coMoveEndpoints(), coOptimize(), saveDump()"
+    },
+    {
+      "v": "1.2.5",
+      "date": "01.12.2026 17:09",
+      "by": "OpenCode@KO",
+      "files": [
+        "lib/ui.js",
+        "lib/history.js",
+        "lib/state.js",
+        "editor.html"
+      ],
+      "what": "Восстановлен и сделан видимым upscale: имя файла, исходный/рабочий размер и коэффициент в панели; upscale теперь applied и при восстановлении сессии",
+      "where": "makeWorkImage(), updateImgInfo(), restoreSession(), sessionRecord()"
+    },
+    {
+      "v": "1.2.4",
+      "date": "01.12.2026 16:41",
+      "by": "OpenCode@KO",
+      "files": [
+        "lib/mask.js"
+      ],
+      "what": "Экспериментальное возвращение тонкого гребня: выше порога 20 px кромка берётся из залитой маски до открытия; источник профиля и mMaskU8 оставлены прежними",
+      "where": "step 7 pickTop(), mOpen"
+    },
+    {
+      "v": "1.2.3",
+      "date": "01.12.2026 15:59",
+      "by": "OpenCode@KO",
+      "files": [
+        "lib/mask.js"
+      ],
+      "what": "Защита гребня колеса: компактные компоненты внутри габарита силуэта больше не удаляются как текст",
+      "where": "step 2.5 connectedComponentsWithStats()"
+    },
+    {
+      "v": "1.2.2",
+      "date": "01.12.2026 15:02",
+      "by": "OpenCode@KO",
+      "files": [
+        "lib/ui.js",
+        "lib/state.js"
+      ],
+      "what": "Авто-upscale imported drawings to reference 3380 px with proportional calibration scaling; working image/URL replaced, original kept in history",
+      "where": "applyPending(), m4ScaleCalibration()"
+    },
+    {
+      "v": "1.2.1",
+      "date": "01.12.2026 14:32",
+      "by": "OpenCode@KO",
+      "files": [
+        "lib/mask.js"
+      ],
+      "what": "Адаптация пиксельных констант под размер чертежа: эрозия 0 на мелких изображениях, масштабирование порогов текстовых блобов, ядро замыкания не меньше 5 px; проверка двух новых чертежей",
+      "where": "m4Erode(), m4Dil(), m4Open(), m4Quad(), step 2.5"
+    },
+    {
+      "v": "1.2.0",
+      "date": "01.12.2026 13:57",
+      "by": "Qwen@KO-дом + OpenCode@KO",
+      "files": [
+        "lib/mask.js",
+        "lib/contouropt.js",
+        "editor.html"
+      ],
+      "what": "Завершена отладка построения контура: удаление разметки (ось + текст) на шаге 2.5, поиск кромки только по чернилам внутри маски, медианная толщина штриха, 2D-диагностика опорных точек, мигание удаляемых слоёв и возврат оптимизации к метрике mEdgeRAt",
+      "where": "mAutoRun(), coSegmentCost(), coOptimize(), mDraw(), mClearOverlay()"
+    },
+    {
+      "v": "1.1.3",
+      "date": "30.11.2026 13:53",
+      "by": "OpenCode@KO",
+      "files": [
+        "lib/mask.js"
+      ],
+      "what": "Добавлен шаг 2.5 удаления горизонтальной осевой линии по калибровочной полосе; морфология и Hough отклонены как разрезающие контур",
+      "where": "mAutoRun(), M4_AXIS_BAND"
+    },
+    {
+      "v": "1.1.2",
+      "date": "30.11.2026 10:49",
+      "by": "OpenCode@KO",
+      "files": [
+        "lib/profile.js"
+      ],
+      "what": "Убраны пунктирные линии разметки: рамка полуторца, осевая симметрии, пунктирная подложка контура и штриховая линия калибровки; чтение changelog.json с cache-bust, чтобы титул не показывал старую версию",
+      "where": "renderSVG(), drawCalPts(), initChangelog()"
+    },
+    {
+      "v": "1.1.1",
+      "date": "27.11.2026 13:02",
+      "by": "OpenCode@KO",
+      "files": [
+        "lib/contouropt.js",
+        "lib/profile.js",
+        "lib/state.js",
+        "lib/history.js",
+        "lib/ui.js",
+        "lib/mask.js",
+        "lib/dump.js",
+        "dump_server.py",
+        "editor.html",
+        "css/styles.css"
+      ],
+      "what": "Дампы без диалогов через локальный dump_server.py; подавление петель Безье в coOptimize; разделение ручных и авто-флажков (rev.flagsAuto), чтобы autoFixBezierLoops чинил остаточные петли.",
+      "where": "coOptimize(), contourOptimizeApply(), getFlag(), saveDump(), dump_server.py"
+    },
+    {
+      "v": "1.1.0",
+      "date": "26.11.2026 23:40",
+      "by": "OpenCode@KO",
+      "files": [
+        "lib/autocalib.js",
+        "lib/contouropt.js",
+        "editor.html",
+        "lib/state.js",
+        "lib/ui.js",
+        "lib/vision.js"
+      ],
+      "what": "Авто-проверка калибровки (ориентация и оси симметрии) и новая оптимизация контура по направляющим точкам Безье c1/c2 вместо перемещения концов отрезков.",
+      "where": "autoCalibRun(), coOptimize(), segInfo(), contourOptimizeRun()"
+    },
+    {
+      "v": "1.0.1",
+      "date": "26.11.2026 07:40",
+      "by": "Qwen@KO-дом",
+      "files": [
+        "lib/profile.js",
+        "lib/mask.js",
+        "lib/view3d.js",
+        "config.json"
+      ],
+      "what": "Сетка по r без отрицательных меток; канонический пайплайн с адаптивной серединой штриха и счётчиками правил; прямоугольные сетки, проекции-ленты и подписи X/Y/Z в 3D.",
+      "where": "renderSVG(), m4Quad/mEdgeRAt/mDespike, buildGrid(), projectionLine()"
+    },
+    {
+      "v": "1.0.0",
+      "date": "25.11.2026 16:15",
+      "by": "OpenCode@KO",
+      "files": [
+        "editor.html",
+        "css/styles.css",
+        "lib/ui.js",
+        "lib/mask.js",
+        "lib/profile.js",
+        "lib/state.js",
+        "lib/calib.js",
+        "lib/history.js",
+        "lib/vision.js"
+      ],
+      "what": "Базовая стабильная версия: вкладки Деталь/Контур/Вид, калибровка JSON, config.json, 3D-коробка с проекциями, экспорт точек и трассировка.",
+      "where": "initUI(), applyPending(), applyConfig(), buildGrid(), ptsExportText()"
+    }
+  ]
+}

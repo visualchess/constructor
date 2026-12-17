@@ -1,0 +1,24 @@
+<div style="padding:12px; background:#f9f9f9; border:1px solid #ddd; margin:8px;">
+  <label>Тип детали:
+    <select id="type-top">
+      <option value="nose">Носовой обтекатель (монолит)</option>
+      <option value="body">Кузов (цилиндр)</option>
+      <option value="joint">Межвагонный узел</option>
+    </select>
+  </label>
+  <br><br>
+  <label>Длина L (м): <input id="inL" type="number" step="0.001" value="0"></label>
+  <br>
+  <label>Радиус R (м): <input id="inR" type="number" step="0.001" value="0"></label>
+  <br>
+  <label>Калибровочная длина (м):
+    <input id="calLen" type="number" step="0.1" value="25">
+    <button id="btnCalApply">Применить калибровку</button>
+  </label>
+  <br><br>
+  <button id="btnStart">Старт: 3D-сцена</button>
+  <button id="btnImport">Импорт чертежа</button>
+  <button id="btnReset">Сброс проекта</button>
+  <button id="btnHistory">История изображений</button>
+</div>
+

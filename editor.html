@@ -1,0 +1,364 @@
+"Оптимизация контура"<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Конструктор — редактор деталей. Версия 1.3.6 (14.12.2026 12:22)</title>
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<div id="layout">
+  <div id="left">
+
+    <div id="leftTabs">
+      <button class="left-tab active" data-tab="detail">Деталь</button>
+      <button class="left-tab" data-tab="contour">Контур</button>
+      <button class="left-tab" data-tab="view">Вид</button>
+    </div>
+
+    <div id="leftBody">
+
+      <div class="left-page" data-page="detail">
+        <div class="sect">
+          <h4>Тип и симметрия</h4>
+          <div class="frow"><label>Тип</label>
+            <select id="typeSel">
+              <option value="rev">Тело вращения</option>
+              <option value="loft">Лофт (заглушка)</option>
+            </select></div>
+          <div class="chk"><input type="checkbox" id="inSym" checked> Симметрия ≤|≥ (левая = правая)</div>
+          <div id="panelLoft" style="display:none;">
+            <div class="hint">Лофт пока не реализован — только заглушка.</div>
+          </div>
+        </div>
+
+        <div class="sect">
+          <h4>Чертёж (изображение)</h4>
+          <button id="btnImport" class="win-btn" title="Выбрать файл изображения">Импорт…</button>
+          <div class="img-io-row">
+            <span class="io-label">Copy ⇒</span>
+            <button id="btnPaste" class="win-btn" title="Вставить изображение из буфера обмена">Paste</button>
+          </div>
+          <div class="img-io-row">
+            <span class="io-label">Drag ⇒</span>
+            <div id="dropZone" class="drop-zone" title="Перетащите изображение сюда">Drop</div>
+          </div>
+          <div id="imgInfo" class="hint" style="margin-top:4px; font-family:Consolas,monospace;">Файл: —</div>
+          <input type="file" id="imgInput" style="display:none;" accept="image/*">
+          <div id="imgCtl" style="display:none; margin-top:6px;">
+            <div style="margin-top:6px; border-top:1px solid #eee; padding-top:6px;">
+              <div class="frow"><label>Длина отрезка, м</label>
+                <input type="number" id="calLen" value="2.18" step="0.01" min="0.001" style="width:70px;"></div>
+              <button id="btnCal" class="mini win-btn">Калибровка: 2 клика по чертежу</button>
+              <button id="btnCalApply" class="mini win-btn" style="display:none;">Применить калибровку</button>
+              <button id="btnAutoPt" class="mini win-btn" style="display:none;"
+                title="Сдвинуть мишень на центр ближайшей вертикальной линии (только при открытой лупе)">Авто-точка: вертикальная линия (A)</button>
+              <button id="btnAutoCalib" class="mini win-btn"
+                title="Проверить ориентацию и оси симметрии чертежа">Авто-проверка калибровки…</button>
+              <div id="calStatus" style="font-size:11px; color:#555; margin-top:3px;"></div>
+            </div>
+            <div style="margin-top:8px; border-top:1px solid #eee; padding-top:6px;">
+              <div style="font-size:11px; color:#555; margin-bottom:4px;">Калибровка (JSON)</div>
+              <button id="btnCalExport" class="mini win-btn">Вывести калибровку (JSON)…</button>
+              <button id="btnCalImport" class="mini win-btn">Импорт калибровки (JSON)…</button>
+              <input type="file" id="calInput" style="display:none;" accept=".json,application/json">
+            </div>
+            <div style="margin-top:8px; border-top:1px solid #eee; padding-top:6px;">
+              <div style="font-size:11px; color:#555; margin-bottom:4px;">История изображений</div>
+              <div id="imgHistory"></div>
+            </div>
+            <button id="btnImgDel" class="mini win-btn">Убрать картинку с холста</button>
+          </div>
+        </div>
+
+        <div class="sect">
+          <h4>Контур и экспорт</h4>
+          <button id="btnPtsModal" class="mini win-btn">Точки контура и экспорт…</button>
+          <div id="ptsSummary" style="font-size:11px; color:#666; margin-top:6px;"></div>
+        </div>
+      </div>
+
+      <div class="left-page" data-page="contour" style="display:none;">
+        <div id="panelRev" style="display:contents;">
+          <div class="sect">
+            <button id="btnMaskRun" class="mini win-btn">Авто-поиск детали на чертеже</button>
+            <button id="btnOptimize" class="mini win-btn">Оптимизация контура</button>
+            <button id="btnBoundary" class="mini win-btn" title="Выгрузить пиксельную цепочку границы в CSV для проверки в fitCubicBezier.html">Вывести границу (CSV)…</button>
+            <div id="boundaryStatus" class="hint" style="font-size:11px; color:#555; margin:4px 0;"></div>
+            <button id="btnSelectDumpDir" class="mini">Выбрать папку для дампов</button>
+            <button id="btnClear" class="mini win-btn">Очистить точки</button>
+          </div>
+
+          <div class="sect" id="maskStepsPanel" style="display:none;">
+            <h4>Этапы построения контура</h4>
+            <div id="maskStepControls">
+              <button id="maskCommitBtn" title="Записать найденный профиль в контур"
+                style="display:none;">Записать</button>
+            </div>
+            <div id="maskStepsList"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="left-page" data-page="view" style="display:none;">
+        <div class="sect">
+          <h4>Изображение</h4>
+          <div class="chk"><label><input type="checkbox" id="imgShow" checked> Показывать чертёж</label></div>
+          <div class="frow"><label>Видимость</label>
+            <input type="range" id="imgOpacity" min="10" max="100" value="50" style="width:120px;"></div>
+        </div>
+        <div class="sect">
+          <h4>Автокалибровка</h4>
+          <button id="btnCheckOrientation" class="mini win-btn">Проверить ориентацию</button>
+          <button id="btnFindAxes" class="mini win-btn">Найти оси симметрии</button>
+          <div id="autoCalTrace" class="hint" style="font-family:Consolas,monospace;
+            white-space:pre-line; background:#f5f5f5; border:1px solid #ddd;
+            border-radius:3px; padding:4px; margin-top:4px;"></div>
+        </div>
+        <div class="sect">
+          <h4>3D</h4>
+          <div class="frow"><label>Фон</label>
+            <input type="color" id="bg3d" value="#111111"></div>
+          <div class="frow"><label>Решётка</label>
+            <input type="color" id="grid3d" value="#444444"></div>
+          <div class="frow"><label>Поверхность</label>
+            <input type="color" id="surface3d" value="#9a9a9a"></div>
+          <div class="frow"><label>Проекции</label>
+            <input type="color" id="projColor3d" value="#00e676"></div>
+          <div class="frow"><label>Зазор, м</label>
+            <input type="number" id="gap3d" value="0.05" min="0" max="1" step="0.01"
+              style="width:56px; text-align:right;"></div>
+          <div class="frow"><label>Жирность сетки, px</label>
+            <input type="number" id="gridWidth3d" value="1" min="1" max="5" step="1"
+              style="width:56px; text-align:right;"></div>
+          <div class="frow"><label>Жирность проекций, px</label>
+            <input type="number" id="projWidth3d" value="2" min="1" max="8" step="1"
+              style="width:56px; text-align:right;"></div>
+          <div class="chk" style="gap:12px;">
+            <label><input type="checkbox" id="projXY"> XY</label>
+            <label><input type="checkbox" id="projXZ"> XZ</label>
+            <label><input type="checkbox" id="projYZ"> YZ</label>
+          </div>
+          <div class="hint">Проекции показываются поверх пространственной модели.</div>
+          <button id="btn3dApply" class="mini win-btn">Применить настройки 3D</button>
+          <div id="cfg3dTrace" class="hint" style="font-family:Consolas,monospace;
+            white-space:pre-line; background:#f5f5f5; border:1px solid #ddd;
+            border-radius:3px; padding:4px; margin-top:4px;"></div>
+        </div>
+        <div class="sect">
+          <h4>Конфигурация</h4>
+          <button id="btnConfigSave" class="mini win-btn">Сохранить config.json…</button>
+          <button id="btnConfigLoad" class="mini win-btn">Загрузить config.json…</button>
+          <input type="file" id="configInput" style="display:none;" accept=".json,application/json">
+          <div class="hint">Настройки View автоматически сохраняются в браузере;
+            файл config.json можно положить рядом с editor.html.</div>
+        </div>
+        <div class="sect">
+          <h4>Отсчёт Z</h4>
+          <div class="chk" style="gap:14px;">
+            <label><input type="radio" name="origin" value="edge" checked> от края</label>
+            <label><input type="radio" name="origin" value="center"> от центра</label>
+          </div>
+          <div class="chk"><label><input type="checkbox" id="showCoordArrows" checked>
+            Показывать стрелками</label></div>
+          <div class="hint">У подписи координат: пунктирная ось, стрелка от края/центра и
+            вертикальная доставка до оси.</div>
+        </div>
+        <div class="sect">
+          <h4>Отладка шагов</h4>
+          <div class="frow"><label>Удалённые</label>
+            <input type="color" id="dbgRemovedColor" value="#ff9aa2"></div>
+          <div class="frow"><label>Добавленные</label>
+            <input type="color" id="dbgAddedColor" value="#00e676"></div>
+          <div class="frow"><label>Толщина точек, px</label>
+            <input type="number" id="dbgPointWidth" value="3" min="1" max="40"
+              style="width:56px; text-align:right;"></div>
+          <div class="chk"><label><input type="checkbox" id="showStepPolyline">
+            Соединять опорные точки линией</label></div>
+          <div class="hint">Цвета и толщина применяются к слоям этапов построения контура.</div>
+          <button id="btnHtmlDump" class="mini win-btn">Вывести текущий HTML…</button>
+        </div>
+        <div class="sect">
+          <h4>Этапы построения контура</h4>
+          <button id="btnMaskDebug" class="mini win-btn" style="display:none;">Показать этапы построения контура</button>
+          <div class="hint">Клик по миниатюре показывает шаг на основном холсте.</div>
+        </div>
+        <div class="sect">
+          <h4>Масштаб</h4>
+          <button id="btnResetView" class="mini win-btn">Сбросить зум</button>
+          <div class="hint">Колесо — зум, средняя кнопка — панорама, двойной клик — сброс.</div>
+        </div>
+      </div>
+
+    </div>
+
+    <div id="vpBox"><div id="viewport"></div></div>
+  </div>
+
+  <div id="right">
+    <div id="nameRow">
+      <input id="partName" value="Новая деталь" spellcheck="false">
+      <div id="versionInfo">
+        <button id="btnChangelog" class="win-btn"
+          title="Показать журнал изменений">Версия 1.3.6 (14.12.2026 12:22)</button>
+        <span id="hostInfo">Computer: KO, User: typolog</span>
+      </div>
+    </div>
+    <div id="changelogBox">
+      <div id="changelogHead">
+        <b>Журнал изменений</b> (последние сверху)
+        <button id="changelogClose" title="Закрыть">×</button>
+      </div>
+      <div id="changelogList"></div>
+    </div>
+    <div id="canvasWrap">
+      <svg id="profile-svg"></svg>
+      <div id="readout"></div>
+      <div id="loupe">
+        <canvas id="loupeCanvas" width="460" height="320"></canvas>
+        <div id="loupeInfo"></div>
+      </div>
+      <svg id="trace-svg" style="position:absolute; inset:0; width:100%; height:100%; display:none;"></svg>
+    </div>
+  </div>
+</div>
+
+<div id="bigWrap"></div>
+
+<div id="ptsModal">
+  <div id="ptsModalBox">
+    <div id="ptsModalTitle">Точки контура <span id="ptsCount"></span></div>
+    <div id="ptsBox"></div>
+    <div id="ptsExportRow">
+      <label for="ptsFormat">Формат:</label>
+      <select id="ptsFormat">
+        <option value="csv">CSV (z, r)</option>
+        <option value="svg">SVG path</option>
+        <option value="txt">Текст (z, r)</option>
+      </select>
+      <button id="ptsCopy" class="win-btn">Копировать</button>
+      <button id="ptsSave" class="win-btn">Сохранить файл</button>
+      <span id="ptsDrag" class="drag-chip" draggable="true"
+        title="Перетащите в проводник или текстовый редактор">Перетащить</span>
+    </div>
+    <textarea id="ptsPreview" readonly spellcheck="false"></textarea>
+    <div id="ptsFoot">
+      <button id="ptsClear" class="win-btn">Очистить точки</button>
+      <button id="ptsClose" class="win-btn">Закрыть</button>
+    </div>
+  </div>
+</div>
+
+<div id="calModal" class="io-modal">
+  <div class="io-modal-box">
+    <div class="io-modal-title">Калибровка (JSON)</div>
+    <div class="io-modal-hint">Файл изображения + две калибровочные точки + размер отрезка.</div>
+    <textarea id="calPreview" readonly spellcheck="false"></textarea>
+    <div class="io-modal-row">
+      <button id="calCopy" class="win-btn">Копировать</button>
+      <button id="calSave" class="win-btn">Сохранить файл</button>
+      <span id="calDrag" class="drag-chip" draggable="true"
+        title="Перетащите JSON в проводник или текстовый редактор">Перетащить</span>
+      <button id="calClose" class="win-btn">Закрыть</button>
+    </div>
+  </div>
+</div>
+
+<div id="htmlModal" class="io-modal">
+  <div class="io-modal-box">
+    <div class="io-modal-title">Текущий HTML</div>
+    <div class="io-modal-row">
+      <label for="htmlTarget">Слой:</label>
+      <select id="htmlTarget">
+        <option value="canvasWrap">Холст целиком (#canvasWrap)</option>
+        <option value="mask-overlay">Оверлей маски (#mask-overlay)</option>
+        <option value="profile-svg">Контур (#profile-svg)</option>
+        <option value="coord-overlay">Стрелки координат (#coord-overlay)</option>
+        <option value="document">Весь документ</option>
+      </select>
+      <button id="htmlRefresh" class="win-btn">Обновить</button>
+    </div>
+    <textarea id="htmlPreview" readonly spellcheck="false"></textarea>
+    <div class="io-modal-row">
+      <button id="htmlCopy" class="win-btn">Копировать</button>
+      <button id="htmlSave" class="win-btn">Сохранить файл</button>
+      <span id="htmlDrag" class="drag-chip" draggable="true"
+        title="Перетащите HTML в текстовый редактор">Перетащить</span>
+      <button id="htmlClose" class="win-btn">Закрыть</button>
+    </div>
+  </div>
+</div>
+
+<div id="autoCalibModal" class="io-modal">
+  <div class="io-modal-box" style="width:660px;">
+    <div class="io-modal-title">Авто-проверка калибровки</div>
+    <div id="autoCalibDetails" class="io-modal-hint"
+      style="white-space:pre-line; font-family:Consolas,monospace; line-height:1.45;"></div>
+    <div class="io-modal-row">
+      <button id="autoCalibSave" class="win-btn">Сохранить в config.json</button>
+      <button id="autoCalibClose" class="win-btn">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<div id="optContourModal" class="io-modal">
+  <div class="io-modal-box" style="width:660px;">
+    <div class="io-modal-title">Оптимизация контура</div>
+    <div id="optContourDetails" class="io-modal-hint"
+      style="white-space:pre-line; font-family:Consolas,monospace; line-height:1.45;"></div>
+    <div class="io-modal-row">
+      <button id="optContourAccept" class="btn-ok">Принимаем</button>
+      <button id="optContourCancel" class="btn-no">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<div id="confirmModal">
+  <div id="confirmBox">
+    <p style="margin:4px 0 8px; font-weight:bold;">Вставить это изображение?</p>
+    <img id="confirmImg" src="" alt="Превью">
+    <div id="confirmBtns">
+      <button id="btnCancel" class="btn-no">Отмена</button>
+      <button id="btnConfirm" class="btn-ok">Да</button>
+    </div>
+  </div>
+</div>
+
+<div id="axisModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.6);
+     z-index:210; justify-content:center; align-items:center;">
+  <div style="background:#fff; padding:20px; border-radius:8px; width:440px;
+              box-shadow:0 4px 12px rgba(0,0,0,0.3); text-align:center;">
+    <p style="margin:0 0 10px; font-weight:bold;">Калибровочные точки на разной высоте</p>
+    <p id="axisMsg" style="margin:0 0 14px;"></p>
+    <div style="display:flex; justify-content:center; gap:10px;">
+      <button id="axisAvg" class="btn-ok">Осреднить по высоте</button>
+      <button id="axisRotate" class="btn-ok">Повернуть картинку</button>
+      <button id="axisCancel" class="btn-no">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<script src="lib/three.min.js"></script>
+<script src="lib/OrbitControls.js"></script>
+<script src="lib/state.js"></script>
+<script src="lib/changelog.js"></script>
+<script src="lib/svg-core.js"></script>
+<script src="lib/history.js"></script>
+<script src="lib/profile.js"></script>
+<script src="lib/loupe.js"></script>
+<script src="lib/calib.js"></script>
+<script src="lib/trace.js"></script>
+<script src="lib/vision.js"></script>
+<script src="lib/autocalib.js"></script>
+<script src="lib/view3d.js"></script>
+<script src="lib/ui.js"></script>
+<script src="lib/dump.js"></script>
+<script src="lib/cubicfit.js"></script>
+<script src="lib/mask.js"></script>
+<script src="lib/contouropt.js"></script>
+<script src="lib/tree.js"></script>
+<script>
+initAll();
+</script>
+</body>
+</html>
