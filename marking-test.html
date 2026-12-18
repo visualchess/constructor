@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Тест удаления разметки</title>
+<style>
+  body { font: 14px/1.5 sans-serif; margin: 20px; background: #f5f5f5; }
+  .container { display: flex; gap: 20px; flex-wrap: wrap; }
+  .panel { background: #fff; padding: 15px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+  canvas { border: 1px solid #ddd; max-width: 100%; }
+  button { padding: 8px 16px; background: #1565c0; color: #fff; border: none; border-radius: 4px; cursor: pointer; margin: 5px; }
+  button:hover { background: #0d47a1; }
+  button:disabled { background: #ccc; cursor: default; }
+  .stats { font-family: monospace; background: #f0f0f0; padding: 10px; border-radius: 4px; margin-top: 10px; }
+  h2 { margin-top: 0; }
+  .drop-zone { border: 2px dashed #ccc; padding: 40px; text-align: center; border-radius: 8px; cursor: pointer; }
+  .drop-zone:hover { border-color: #1565c0; background: #f0f8ff; }
+</style>
+</head>
+<body>
+<h1>Тест удаления разметки</h1>
+
+<div class="panel">
+  <h2>1. Загрузить чертёж</h2>
+  <div class="drop-zone" id="dropZone">
+    Перетащите изображение сюда или нажмите для выбора
+  </div>
+  <input type="file" id="fileInput" accept="image/*" style="display:none">
+</div>
+
+<div class="container">
+  <div class="panel">
+    <h2>2. Исходное изображение</h2>
+    <canvas id="originalCanvas"></canvas>
+  </div>
+
+  <div class="panel">
+    <h2>3. Результат</h2>
+    <button id="processBtn" disabled>Удалить разметку</button>
+    <canvas id="resultCanvas"></canvas>
+    <div class="stats" id="stats"></div>
+  </div>
+
+  <div class="panel">
+    <h2>4. Удалённые пиксели</h2>
+    <canvas id="removedCanvas"></canvas>
+  </div>
+</div>
+
+<script src="lib/marking/marking.js"></script>
+<script>
+  let originalImage = null;
+
+  const dropZone = document.getElementById('dropZone');
+  const fileInput = document.getElementById('fileInput');
+  const processBtn = document.getElementById('processBtn');
+  const originalCanvas = document.getElementById('originalCanvas');
+  const resultCanvas = document.getElementById('resultCanvas');
+  const removedCanvas = document.getElementById('removedCanvas');
+  const statsDiv = document.getElementById('stats');
+
+  dropZone.onclick = () => fileInput.click();
+  dropZone.ondragover = e => { e.preventDefault(); dropZone.style.borderColor = '#1565c0'; };
+  dropZone.ondragleave = () => dropZone.style.borderColor = '#ccc';
+  dropZone.ondrop = e => {
+    e.preventDefault();
+    dropZone.style.borderColor = '#ccc';
+    const file = e.dataTransfer.files[0];
+    if (file && file.type.startsWith('image/')) loadImage(file);
+  };
+  fileInput.onchange = e => {
+    const file = e.target.files[0];
+    if (file) loadImage(file);
+  };
+
+  function loadImage(file) {
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        originalImage = img;
+        originalCanvas.width = img.width;
+        originalCanvas.height = img.height;
+        const ctx = originalCanvas.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        processBtn.disabled = false;
+        dropZone.textContent = `Загружено: ${file.name} (${img.width}×${img.height})`;
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  processBtn.onclick = () => {
+    if (!originalImage) return;
+
+    const ctx = originalCanvas.getContext('2d');
+    const imageData = ctx.getImageData(0, 0, originalCanvas.width, originalCanvas.height);
+
+    const result = Marking.removeMarking(imageData, {
+      axisBand: 3,
+      minTextSize: 2,
+      maxTextSize: 600,
+      maxAspectRatio: 3
+    });
+
+    // Показываем результат
+    resultCanvas.width = originalCanvas.width;
+    resultCanvas.height = originalCanvas.height;
+    const resultCtx = resultCanvas.getContext('2d');
+    const resultImageData = new ImageData(result.clean, originalCanvas.width, originalCanvas.height);
+    resultCtx.putImageData(resultImageData, 0, 0);
+
+    // Показываем удалённые пиксели
+    removedCanvas.width = originalCanvas.width;
+    removedCanvas.height = originalCanvas.height;
+    const removedCtx = removedCanvas.getContext('2d');
+    const removedImageData = removedCtx.createImageData(originalCanvas.width, originalCanvas.height);
+    for (let i = 0; i < result.removed.length; i++) {
+      const v = result.removed[i];
+      removedImageData.data[i * 4] = v;
+      removedImageData.data[i * 4 + 1] = v;
+      removedImageData.data[i * 4 + 2] = v;
+      removedImageData.data[i * 4 + 3] = 255;
+    }
+    removedCtx.putImageData(removedImageData, 0, 0);
+
+    // Статистика
+    statsDiv.innerHTML = `
+      <strong>Статистика:</strong><br>
+      Размер: ${result.stats.width}×${result.stats.height}<br>
+      Удалено оси: ${result.stats.axisPx} px<br>
+      Удалено текста: ${result.stats.textPx} px (${result.stats.textBlobs} блобов)
+    `;
+  };
+</script>
+</body>
+</html>
