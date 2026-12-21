@@ -44,12 +44,11 @@
     <button id="processBtn" disabled>Удалить разметку</button>
     <label>масштаб:
       <select id="zoomSel">
-        <option value="100" selected>100%</option>
+        <option value="fit" selected>Вписать</option>
+        <option value="50">50%</option>
+        <option value="100">100% (1:1)</option>
         <option value="150">150%</option>
         <option value="200">200%</option>
-        <option value="300">300%</option>
-        <option value="500">500%</option>
-        <option value="1000">1000%</option>
       </select>
     </label>
   </div>
@@ -145,10 +144,17 @@
   };
 
   function applyZoom() {
-    const pct = zoomSel.value + '%';
-    originalCanvas.style.width = pct;
-    resultCanvas.style.width = pct;
-    removedCanvas.style.width = pct;
+    const v = zoomSel.value;
+    let w;
+    if (v === 'fit') {
+      w = '100%';
+    } else {
+      const pct = parseInt(v, 10) || 100;
+      w = Math.round(imgW * pct / 100) + 'px';
+    }
+    originalCanvas.style.width = w;
+    resultCanvas.style.width = w;
+    removedCanvas.style.width = w;
   }
   zoomSel.onchange = applyZoom;
 </script>
