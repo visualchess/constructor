@@ -5,22 +5,25 @@
 <title>Тест удаления разметки</title>
 <style>
   body { font: 14px/1.5 sans-serif; margin: 10px; background: #f5f5f5; }
-  h1 { margin: 0 0 10px 0; font-size: 18px; display: inline-block; }
-  .header { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; margin-bottom: 15px; }
-  .upload-box { border: 2px dashed #ccc; padding: 8px 16px; border-radius: 4px; cursor: pointer; font-size: 13px; }
+  h1 { margin: 0; font-size: 18px; display: inline-block; }
+  .header { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; margin-bottom: 10px; }
+  .upload-box { border: 2px dashed #ccc; padding: 6px 14px; border-radius: 4px; cursor: pointer; font-size: 13px; }
   .upload-box:hover { border-color: #1565c0; background: #f0f8ff; }
-  .panels { display: flex; flex-wrap: wrap; gap: 10px; }
-  .panel { background: #fff; padding: 10px; border-radius: 6px; box-shadow: 0 2px 6px rgba(0,0,0,0.1); flex: 1 1 300px; min-width: 280px; }
-  .panel h2 { margin: 0 0 8px 0; font-size: 14px; }
-  .canvasWrap { overflow: auto; border: 1px solid #ddd; background: #fff; max-height: 70vh; }
-  canvas { display: block; }
-  button { padding: 6px 12px; background: #1565c0; color: #fff; border: none; border-radius: 4px; cursor: pointer; margin: 0 5px 5px 0; font-size: 13px; }
+  .toolbar { margin-bottom: 10px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  button { padding: 6px 12px; background: #1565c0; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; }
   button:hover { background: #0d47a1; }
   button:disabled { background: #ccc; cursor: default; }
-  .stats { font-family: monospace; background: #f0f0f0; padding: 6px; border-radius: 4px; margin-top: 6px; font-size: 12px; white-space: pre-wrap; }
-  .toolbar { margin-bottom: 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .toolbar label { font-size: 13px; color: #555; }
   select { padding: 4px; font-size: 13px; }
+  .toolbar label { font-size: 13px; color: #555; }
+
+  /* Панели всегда в ряд, без переноса */
+  .panels { display: flex; flex-direction: row; gap: 10px; }
+  .panel { background: #fff; padding: 10px; border-radius: 6px; box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+           flex: 1 1 0; min-width: 0; }
+  .panel h2 { margin: 0 0 8px 0; font-size: 14px; }
+  .canvasWrap { overflow: auto; border: 1px solid #ddd; background: #fff; height: 70vh; }
+  canvas { display: block; }
+  .stats { font-family: monospace; background: #f0f0f0; padding: 6px; border-radius: 4px; margin-top: 6px; font-size: 12px; white-space: pre-wrap; }
 </style>
 </head>
 <body>
@@ -47,18 +50,18 @@
 <div class="panels">
   <div class="panel">
     <h2>1. Исходное изображение</h2>
-    <div class="canvasWrap"><canvas id="originalCanvas"></canvas></div>
+    <div class="canvasWrap" data-sync="orig"><canvas id="originalCanvas"></canvas></div>
   </div>
 
   <div class="panel">
     <h2>2. Результат</h2>
-    <div class="canvasWrap"><canvas id="resultCanvas"></canvas></div>
+    <div class="canvasWrap" data-sync="res"><canvas id="resultCanvas"></canvas></div>
     <div class="stats" id="stats"></div>
   </div>
 
   <div class="panel">
     <h2>3. Удалённые пиксели</h2>
-    <div class="canvasWrap"><canvas id="removedCanvas"></canvas></div>
+    <div class="canvasWrap" data-sync="rem"><canvas id="removedCanvas"></canvas></div>
   </div>
 </div>
 
@@ -101,6 +104,7 @@
         processBtn.disabled = false;
         dropZone.textContent = file.name + ' (' + imgW + '×' + imgH + ')';
         applyZoom();
+        syncScroll();
       };
       img.src = e.target.result;
     };
@@ -155,8 +159,57 @@
     originalCanvas.style.width = w;
     resultCanvas.style.width = w;
     removedCanvas.style.width = w;
+    // После смены масштаба сбрасываем скролл в начало и синхронизируем
+    syncScroll(true);
   }
   zoomSel.onchange = applyZoom;
+
+  // ===== Синхронизация скролла =====
+  const wraps = Array.from(document.querySelectorAll('.canvasWrap'));
+  let syncing = false; // флаг: сейчас прокручиваем программно
+
+  function syncScroll(reset) {
+    if (syncing) return;
+    syncing = true;
+    // Источник прокрутки — первый wrap (исходник)
+    const src = wraps[0];
+    const maxLeft = src.scrollWidth - src.clientWidth;
+    const maxTop = src.scrollHeight - src.clientHeight;
+    const ratioX = maxLeft > 0 ? src.scrollLeft / maxLeft : 0;
+    const ratioY = maxTop > 0 ? src.scrollTop / maxTop : 0;
+    for (const w of wraps) {
+      if (reset) {
+        w.scrollLeft = 0; w.scrollTop = 0;
+      } else if (w !== src) {
+        const mL = w.scrollWidth - w.clientWidth;
+        const mT = w.scrollHeight - w.clientHeight;
+        w.scrollLeft = Math.round(ratioX * mL);
+        w.scrollTop = Math.round(ratioY * mT);
+      }
+    }
+    syncing = false;
+  }
+
+  wraps.forEach(w => {
+    w.addEventListener('scroll', () => {
+      if (syncing) return;
+      // Источник — тот wrap, который скроллит пользователь
+      const src = w;
+      const maxLeft = src.scrollWidth - src.clientWidth;
+      const maxTop = src.scrollHeight - src.clientHeight;
+      const ratioX = maxLeft > 0 ? src.scrollLeft / maxLeft : 0;
+      const ratioY = maxTop > 0 ? src.scrollTop / maxTop : 0;
+      syncing = true;
+      for (const other of wraps) {
+        if (other === src) continue;
+        const mL = other.scrollWidth - other.clientWidth;
+        const mT = other.scrollHeight - other.clientHeight;
+        other.scrollLeft = Math.round(ratioX * mL);
+        other.scrollTop = Math.round(ratioY * mT);
+      }
+      syncing = false;
+    });
+  });
 </script>
 </body>
 </html>
