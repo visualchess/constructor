@@ -5,9 +5,11 @@
 <title>Тест удаления разметки</title>
 <style>
   body { font: 14px/1.5 sans-serif; margin: 20px; background: #f5f5f5; }
-  .container { display: flex; gap: 20px; flex-wrap: wrap; }
   .panel { background: #fff; padding: 15px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
-  canvas { border: 1px solid #ddd; max-width: 100%; }
+  canvas { border: 1px solid #ddd; width: 50%; height: auto; display: block; }
+  canvas.zoom { width: 50%; height: auto; }  
+  .panel { flex: 1 1 320px; min-width: 280px; max-width: 48%; }
+  .container { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
   button { padding: 8px 16px; background: #1565c0; color: #fff; border: none; border-radius: 4px; cursor: pointer; margin: 5px; }
   button:hover { background: #0d47a1; }
   button:disabled { background: #ccc; cursor: default; }
@@ -36,6 +38,11 @@
 
   <div class="panel">
     <h2>3. Результат</h2>
+    <label>масштаб: <select id="zoomSel">
+      <option value="100">100%</option>
+      <option value="50">50%</option>
+      <option value="25">25%</option>
+    </select></label>    
     <button id="processBtn" disabled>Удалить разметку</button>
     <canvas id="resultCanvas"></canvas>
     <div class="stats" id="stats"></div>
@@ -94,6 +101,11 @@
   processBtn.onclick = () => {
     if (!originalImage) return;
 
+    document.getElementById('zoomSel').onchange = e => {
+      const pct = e.target.value;
+      [originalCanvas, resultCanvas, removedCanvas].forEach(c => c.style.width = pct + '%');
+    };
+    
     const ctx = originalCanvas.getContext('2d');
     const imageData = ctx.getImageData(0, 0, originalCanvas.width, originalCanvas.height);
 
