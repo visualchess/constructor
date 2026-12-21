@@ -16,10 +16,10 @@
   select { padding: 4px; font-size: 13px; }
   .toolbar label { font-size: 13px; color: #555; }
 
-  /* Панели всегда в ряд, без переноса */
-  .panels { display: flex; flex-direction: row; gap: 10px; }
+  /* Панели с переносом: при широком окне в ряд, при узком — складываются */
+  .panels { display: flex; flex-wrap: wrap; gap: 10px; }
   .panel { background: #fff; padding: 10px; border-radius: 6px; box-shadow: 0 2px 6px rgba(0,0,0,0.1);
-           flex: 1 1 0; min-width: 0; }
+           flex: 1 1 400px; min-width: 300px; }
   .panel h2 { margin: 0 0 8px 0; font-size: 14px; }
   .canvasWrap { overflow: auto; border: 1px solid #ddd; background: #fff; height: 70vh; }
   canvas { display: block; }
@@ -159,19 +159,17 @@
     originalCanvas.style.width = w;
     resultCanvas.style.width = w;
     removedCanvas.style.width = w;
-    // После смены масштаба сбрасываем скролл в начало и синхронизируем
     syncScroll(true);
   }
   zoomSel.onchange = applyZoom;
 
   // ===== Синхронизация скролла =====
   const wraps = Array.from(document.querySelectorAll('.canvasWrap'));
-  let syncing = false; // флаг: сейчас прокручиваем программно
+  let syncing = false;
 
   function syncScroll(reset) {
     if (syncing) return;
     syncing = true;
-    // Источник прокрутки — первый wrap (исходник)
     const src = wraps[0];
     const maxLeft = src.scrollWidth - src.clientWidth;
     const maxTop = src.scrollHeight - src.clientHeight;
@@ -193,7 +191,6 @@
   wraps.forEach(w => {
     w.addEventListener('scroll', () => {
       if (syncing) return;
-      // Источник — тот wrap, который скроллит пользователь
       const src = w;
       const maxLeft = src.scrollWidth - src.clientWidth;
       const maxTop = src.scrollHeight - src.clientHeight;
