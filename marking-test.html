@@ -5,18 +5,23 @@
 <title>Тест удаления разметки</title>
 <style>
   body { font: 14px/1.5 sans-serif; margin: 20px; background: #f5f5f5; }
-  .panel { background: #fff; padding: 15px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
-  canvas { border: 1px solid #ddd; width: 50%; height: auto; display: block; }
-  canvas.zoom { width: 50%; height: auto; }  
-  .panel { flex: 1 1 320px; min-width: 280px; max-width: 48%; }
-  .container { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
-  button { padding: 8px 16px; background: #1565c0; color: #fff; border: none; border-radius: 4px; cursor: pointer; margin: 5px; }
+  h1 { margin-top: 0; }
+  .panel { background: #fff; padding: 15px; border-radius: 8px;
+           box-shadow: 0 2px 8px rgba(0,0,0,0.1); margin-bottom: 15px; }
+  h2 { margin-top: 0; font-size: 16px; }
+  .canvasWrap { overflow-x: auto; border: 1px solid #ddd; background: #fff; }
+  canvas { display: block; width: 100%; height: auto; }
+  button { padding: 8px 16px; background: #1565c0; color: #fff; border: none;
+           border-radius: 4px; cursor: pointer; margin: 5px 5px 5px 0; }
   button:hover { background: #0d47a1; }
   button:disabled { background: #ccc; cursor: default; }
-  .stats { font-family: monospace; background: #f0f0f0; padding: 10px; border-radius: 4px; margin-top: 10px; }
-  h2 { margin-top: 0; }
-  .drop-zone { border: 2px dashed #ccc; padding: 40px; text-align: center; border-radius: 8px; cursor: pointer; }
+  .stats { font-family: monospace; background: #f0f0f0; padding: 10px;
+           border-radius: 4px; margin-top: 10px; white-space: pre-wrap; }
+  .drop-zone { border: 2px dashed #ccc; padding: 40px; text-align: center;
+               border-radius: 8px; cursor: pointer; }
   .drop-zone:hover { border-color: #1565c0; background: #f0f8ff; }
+  .toolbar { margin-bottom: 8px; }
+  .toolbar label { color: #555; margin-right: 6px; }
 </style>
 </head>
 <body>
@@ -24,39 +29,43 @@
 
 <div class="panel">
   <h2>1. Загрузить чертёж</h2>
-  <div class="drop-zone" id="dropZone">
-    Перетащите изображение сюда или нажмите для выбора
-  </div>
+  <div class="drop-zone" id="dropZone">Перетащите изображение сюда или нажмите для выбора</div>
   <input type="file" id="fileInput" accept="image/*" style="display:none">
 </div>
 
-<div class="container">
-  <div class="panel">
-    <h2>2. Исходное изображение</h2>
-    <canvas id="originalCanvas"></canvas>
-  </div>
+<div class="panel">
+  <h2>2. Исходное изображение</h2>
+  <div class="canvasWrap"><canvas id="originalCanvas"></canvas></div>
+</div>
 
-  <div class="panel">
-    <h2>3. Результат</h2>
-    <label>масштаб: <select id="zoomSel">
-      <option value="100">100%</option>
-      <option value="50">50%</option>
-      <option value="25">25%</option>
-    </select></label>    
+<div class="panel">
+  <h2>3. Результат</h2>
+  <div class="toolbar">
     <button id="processBtn" disabled>Удалить разметку</button>
-    <canvas id="resultCanvas"></canvas>
-    <div class="stats" id="stats"></div>
+    <label>масштаб:
+      <select id="zoomSel">
+        <option value="100" selected>100%</option>
+        <option value="150">150%</option>
+        <option value="200">200%</option>
+        <option value="300">300%</option>
+        <option value="500">500%</option>
+        <option value="1000">1000%</option>
+      </select>
+    </label>
   </div>
+  <div class="canvasWrap"><canvas id="resultCanvas"></canvas></div>
+  <div class="stats" id="stats"></div>
+</div>
 
-  <div class="panel">
-    <h2>4. Удалённые пиксели</h2>
-    <canvas id="removedCanvas"></canvas>
-  </div>
+<div class="panel">
+  <h2>4. Удалённые пиксели (белое = стёрто)</h2>
+  <div class="canvasWrap"><canvas id="removedCanvas"></canvas></div>
 </div>
 
 <script src="lib/marking/marking.js"></script>
 <script>
   let originalImage = null;
+  let imgW = 0, imgH = 0;
 
   const dropZone = document.getElementById('dropZone');
   const fileInput = document.getElementById('fileInput');
@@ -65,6 +74,7 @@
   const resultCanvas = document.getElementById('resultCanvas');
   const removedCanvas = document.getElementById('removedCanvas');
   const statsDiv = document.getElementById('stats');
+  const zoomSel = document.getElementById('zoomSel');
 
   dropZone.onclick = () => fileInput.click();
   dropZone.ondragover = e => { e.preventDefault(); dropZone.style.borderColor = '#1565c0'; };
@@ -75,10 +85,7 @@
     const file = e.dataTransfer.files[0];
     if (file && file.type.startsWith('image/')) loadImage(file);
   };
-  fileInput.onchange = e => {
-    const file = e.target.files[0];
-    if (file) loadImage(file);
-  };
+  fileInput.onchange = e => { const f = e.target.files[0]; if (f) loadImage(f); };
 
   function loadImage(file) {
     const reader = new FileReader();
@@ -86,12 +93,14 @@
       const img = new Image();
       img.onload = () => {
         originalImage = img;
-        originalCanvas.width = img.width;
-        originalCanvas.height = img.height;
-        const ctx = originalCanvas.getContext('2d');
-        ctx.drawImage(img, 0, 0);
+        imgW = img.width; imgH = img.height;
+        originalCanvas.width = imgW; originalCanvas.height = imgH;
+        originalCanvas.getContext('2d').drawImage(img, 0, 0);
+        resultCanvas.width = imgW; resultCanvas.height = imgH;
+        removedCanvas.width = imgW; removedCanvas.height = imgH;
         processBtn.disabled = false;
-        dropZone.textContent = `Загружено: ${file.name} (${img.width}×${img.height})`;
+        dropZone.textContent = 'Загружено: ' + file.name + ' (' + imgW + '×' + imgH + ')';
+        applyZoom();
       };
       img.src = e.target.result;
     };
@@ -100,51 +109,48 @@
 
   processBtn.onclick = () => {
     if (!originalImage) return;
+    if (typeof Marking === 'undefined') {
+      statsDiv.textContent = 'ОШИБКА: модуль Marking не загружен. Проверьте путь lib/marking/marking.js и консоль (F12).';
+      return;
+    }
+    const imageData = originalCanvas.getContext('2d').getImageData(0, 0, imgW, imgH);
+    let result;
+    try {
+      result = Marking.removeMarking(imageData, {
+        axisBand: 3, minTextSize: 2, maxTextSize: 600, maxAspectRatio: 3
+      });
+    } catch (err) {
+      statsDiv.textContent = 'ОШИБКА removeMarking: ' + err.message;
+      return;
+    }
 
-    document.getElementById('zoomSel').onchange = e => {
-      const pct = e.target.value;
-      [originalCanvas, resultCanvas, removedCanvas].forEach(c => c.style.width = pct + '%');
-    };
-    
-    const ctx = originalCanvas.getContext('2d');
-    const imageData = ctx.getImageData(0, 0, originalCanvas.width, originalCanvas.height);
+    const resCtx = resultCanvas.getContext('2d');
+    resCtx.putImageData(new ImageData(result.clean, imgW, imgH), 0, 0);
 
-    const result = Marking.removeMarking(imageData, {
-      axisBand: 3,
-      minTextSize: 2,
-      maxTextSize: 600,
-      maxAspectRatio: 3
-    });
-
-    // Показываем результат
-    resultCanvas.width = originalCanvas.width;
-    resultCanvas.height = originalCanvas.height;
-    const resultCtx = resultCanvas.getContext('2d');
-    const resultImageData = new ImageData(result.clean, originalCanvas.width, originalCanvas.height);
-    resultCtx.putImageData(resultImageData, 0, 0);
-
-    // Показываем удалённые пиксели
-    removedCanvas.width = originalCanvas.width;
-    removedCanvas.height = originalCanvas.height;
-    const removedCtx = removedCanvas.getContext('2d');
-    const removedImageData = removedCtx.createImageData(originalCanvas.width, originalCanvas.height);
+    const remCtx = removedCanvas.getContext('2d');
+    const remImg = remCtx.createImageData(imgW, imgH);
     for (let i = 0; i < result.removed.length; i++) {
       const v = result.removed[i];
-      removedImageData.data[i * 4] = v;
-      removedImageData.data[i * 4 + 1] = v;
-      removedImageData.data[i * 4 + 2] = v;
-      removedImageData.data[i * 4 + 3] = 255;
+      remImg.data[i*4]   = v;
+      remImg.data[i*4+1] = v;
+      remImg.data[i*4+2] = v;
+      remImg.data[i*4+3] = 255;
     }
-    removedCtx.putImageData(removedImageData, 0, 0);
+    remCtx.putImageData(remImg, 0, 0);
 
-    // Статистика
-    statsDiv.innerHTML = `
-      <strong>Статистика:</strong><br>
-      Размер: ${result.stats.width}×${result.stats.height}<br>
-      Удалено оси: ${result.stats.axisPx} px<br>
-      Удалено текста: ${result.stats.textPx} px (${result.stats.textBlobs} блобов)
-    `;
+    statsDiv.textContent =
+      'Размер: ' + result.stats.width + '×' + result.stats.height + '\n' +
+      'Удалено оси: ' + result.stats.axisPx + ' px\n' +
+      'Удалено текста: ' + result.stats.textPx + ' px (' + result.stats.textBlobs + ' блобов)';
   };
+
+  function applyZoom() {
+    const pct = zoomSel.value + '%';
+    originalCanvas.style.width = pct;
+    resultCanvas.style.width = pct;
+    removedCanvas.style.width = pct;
+  }
+  zoomSel.onchange = applyZoom;
 </script>
 </body>
 </html>
