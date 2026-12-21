@@ -4,61 +4,62 @@
 <meta charset="utf-8">
 <title>Тест удаления разметки</title>
 <style>
-  body { font: 14px/1.5 sans-serif; margin: 20px; background: #f5f5f5; }
-  h1 { margin-top: 0; }
-  .panel { background: #fff; padding: 15px; border-radius: 8px;
-           box-shadow: 0 2px 8px rgba(0,0,0,0.1); margin-bottom: 15px; }
-  h2 { margin-top: 0; font-size: 16px; }
-  .canvasWrap { overflow-x: auto; border: 1px solid #ddd; background: #fff; }
-  canvas { display: block; width: 100%; height: auto; }
-  button { padding: 8px 16px; background: #1565c0; color: #fff; border: none;
-           border-radius: 4px; cursor: pointer; margin: 5px 5px 5px 0; }
+  body { font: 14px/1.5 sans-serif; margin: 10px; background: #f5f5f5; }
+  h1 { margin: 0 0 10px 0; font-size: 18px; display: inline-block; }
+  .header { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; margin-bottom: 15px; }
+  .upload-box { border: 2px dashed #ccc; padding: 8px 16px; border-radius: 4px; cursor: pointer; font-size: 13px; }
+  .upload-box:hover { border-color: #1565c0; background: #f0f8ff; }
+  .panels { display: flex; flex-wrap: wrap; gap: 10px; }
+  .panel { background: #fff; padding: 10px; border-radius: 6px; box-shadow: 0 2px 6px rgba(0,0,0,0.1); flex: 1 1 300px; min-width: 280px; }
+  .panel h2 { margin: 0 0 8px 0; font-size: 14px; }
+  .canvasWrap { overflow: auto; border: 1px solid #ddd; background: #fff; max-height: 70vh; }
+  canvas { display: block; }
+  button { padding: 6px 12px; background: #1565c0; color: #fff; border: none; border-radius: 4px; cursor: pointer; margin: 0 5px 5px 0; font-size: 13px; }
   button:hover { background: #0d47a1; }
   button:disabled { background: #ccc; cursor: default; }
-  .stats { font-family: monospace; background: #f0f0f0; padding: 10px;
-           border-radius: 4px; margin-top: 10px; white-space: pre-wrap; }
-  .drop-zone { border: 2px dashed #ccc; padding: 40px; text-align: center;
-               border-radius: 8px; cursor: pointer; }
-  .drop-zone:hover { border-color: #1565c0; background: #f0f8ff; }
-  .toolbar { margin-bottom: 8px; }
-  .toolbar label { color: #555; margin-right: 6px; }
+  .stats { font-family: monospace; background: #f0f0f0; padding: 6px; border-radius: 4px; margin-top: 6px; font-size: 12px; white-space: pre-wrap; }
+  .toolbar { margin-bottom: 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .toolbar label { font-size: 13px; color: #555; }
+  select { padding: 4px; font-size: 13px; }
 </style>
 </head>
 <body>
-<h1>Тест удаления разметки</h1>
 
-<div class="panel">
-  <h2>1. Загрузить чертёж</h2>
-  <div class="drop-zone" id="dropZone">Перетащите изображение сюда или нажмите для выбора</div>
+<div class="header">
+  <h1>Тест удаления разметки</h1>
+  <div class="upload-box" id="dropZone">Загрузить чертёж (клик или drag&drop)</div>
   <input type="file" id="fileInput" accept="image/*" style="display:none">
 </div>
 
-<div class="panel">
-  <h2>2. Исходное изображение</h2>
-  <div class="canvasWrap"><canvas id="originalCanvas"></canvas></div>
+<div class="toolbar">
+  <button id="processBtn" disabled>Удалить разметку</button>
+  <label>масштаб:
+    <select id="zoomSel">
+      <option value="fit" selected>Вписать</option>
+      <option value="50">50%</option>
+      <option value="100">100% (1:1)</option>
+      <option value="150">150%</option>
+      <option value="200">200%</option>
+    </select>
+  </label>
 </div>
 
-<div class="panel">
-  <h2>3. Результат</h2>
-  <div class="toolbar">
-    <button id="processBtn" disabled>Удалить разметку</button>
-    <label>масштаб:
-      <select id="zoomSel">
-        <option value="fit" selected>Вписать</option>
-        <option value="50">50%</option>
-        <option value="100">100% (1:1)</option>
-        <option value="150">150%</option>
-        <option value="200">200%</option>
-      </select>
-    </label>
+<div class="panels">
+  <div class="panel">
+    <h2>1. Исходное изображение</h2>
+    <div class="canvasWrap"><canvas id="originalCanvas"></canvas></div>
   </div>
-  <div class="canvasWrap"><canvas id="resultCanvas"></canvas></div>
-  <div class="stats" id="stats"></div>
-</div>
 
-<div class="panel">
-  <h2>4. Удалённые пиксели (белое = стёрто)</h2>
-  <div class="canvasWrap"><canvas id="removedCanvas"></canvas></div>
+  <div class="panel">
+    <h2>2. Результат</h2>
+    <div class="canvasWrap"><canvas id="resultCanvas"></canvas></div>
+    <div class="stats" id="stats"></div>
+  </div>
+
+  <div class="panel">
+    <h2>3. Удалённые пиксели</h2>
+    <div class="canvasWrap"><canvas id="removedCanvas"></canvas></div>
+  </div>
 </div>
 
 <script src="lib/marking/marking.js"></script>
@@ -98,7 +99,7 @@
         resultCanvas.width = imgW; resultCanvas.height = imgH;
         removedCanvas.width = imgW; removedCanvas.height = imgH;
         processBtn.disabled = false;
-        dropZone.textContent = 'Загружено: ' + file.name + ' (' + imgW + '×' + imgH + ')';
+        dropZone.textContent = file.name + ' (' + imgW + '×' + imgH + ')';
         applyZoom();
       };
       img.src = e.target.result;
@@ -109,7 +110,7 @@
   processBtn.onclick = () => {
     if (!originalImage) return;
     if (typeof Marking === 'undefined') {
-      statsDiv.textContent = 'ОШИБКА: модуль Marking не загружен. Проверьте путь lib/marking/marking.js и консоль (F12).';
+      statsDiv.textContent = 'ОШИБКА: модуль Marking не загружен. Проверьте lib/marking/marking.js';
       return;
     }
     const imageData = originalCanvas.getContext('2d').getImageData(0, 0, imgW, imgH);
@@ -119,18 +120,17 @@
         axisBand: 3, minTextSize: 2, maxTextSize: 600, maxAspectRatio: 3
       });
     } catch (err) {
-      statsDiv.textContent = 'ОШИБКА removeMarking: ' + err.message;
+      statsDiv.textContent = 'ОШИБКА: ' + err.message;
       return;
     }
 
-    const resCtx = resultCanvas.getContext('2d');
-    resCtx.putImageData(new ImageData(result.clean, imgW, imgH), 0, 0);
+    resultCanvas.getContext('2d').putImageData(new ImageData(result.clean, imgW, imgH), 0, 0);
 
     const remCtx = removedCanvas.getContext('2d');
     const remImg = remCtx.createImageData(imgW, imgH);
     for (let i = 0; i < result.removed.length; i++) {
       const v = result.removed[i];
-      remImg.data[i*4]   = v;
+      remImg.data[i*4] = v;
       remImg.data[i*4+1] = v;
       remImg.data[i*4+2] = v;
       remImg.data[i*4+3] = 255;
