@@ -13,15 +13,15 @@
   button { padding: 6px 12px; background: #1565c0; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; }
   button:hover { background: #0d47a1; }
   button:disabled { background: #ccc; cursor: default; }
+  button.alt { background: #2e7d32; }
+  button.alt:hover { background: #1b5e20; }
   select { padding: 4px; font-size: 13px; }
   .toolbar label { font-size: 13px; color: #555; }
-
-  /* Панели с переносом: при широком окне в ряд, при узком — складываются */
   .panels { display: flex; flex-wrap: wrap; gap: 10px; }
   .panel { background: #fff; padding: 10px; border-radius: 6px; box-shadow: 0 2px 6px rgba(0,0,0,0.1);
-           flex: 1 1 400px; min-width: 300px; }
+           flex: 1 1 300px; min-width: 280px; }
   .panel h2 { margin: 0 0 8px 0; font-size: 14px; }
-  .canvasWrap { overflow: auto; border: 1px solid #ddd; background: #fff; height: 70vh; }
+  .canvasWrap { overflow: auto; border: 1px solid #ddd; background: #fff; height: 60vh; }
   canvas { display: block; }
   .stats { font-family: monospace; background: #f0f0f0; padding: 6px; border-radius: 4px; margin-top: 6px; font-size: 12px; white-space: pre-wrap; }
 </style>
@@ -29,12 +29,13 @@
 <body>
 
 <div class="header">
-  <h1>Тест удаления разметки <span style="font-size:12px;color:#888;">v0.1 (21.12.2026)</span></h1>
+  <h1>Тест удаления разметки <span style="font-size:12px;color:#888;">v0.2 (21.12.2026)</span></h1>
   <div class="upload-box" id="dropZone">Загрузить чертёж (клик или drag&drop)</div>
   <input type="file" id="fileInput" accept="image/*" style="display:none">
 </div>
 
 <div class="toolbar">
+  <button id="linesBtn" disabled>Найти прямые</button>
   <button id="processBtn" disabled>Удалить разметку</button>
   <label>масштаб:
     <select id="zoomSel">
@@ -45,6 +46,7 @@
       <option value="200">200%</option>
     </select>
   </label>
+  <label>порог прямой: <input type="number" id="minRunRatio" value="0.25" min="0.05" max="0.9" step="0.05" style="width:60px"></label>
 </div>
 
 <div class="panels">
@@ -54,7 +56,7 @@
   </div>
 
   <div class="panel">
-    <h2>2. Результат</h2>
+    <h2>2. Результат удаления</h2>
     <div class="canvasWrap" data-sync="res"><canvas id="resultCanvas"></canvas></div>
     <div class="stats" id="stats"></div>
   </div>
@@ -62,6 +64,12 @@
   <div class="panel">
     <h2>3. Удалённые пиксели</h2>
     <div class="canvasWrap" data-sync="rem"><canvas id="removedCanvas"></canvas></div>
+  </div>
+
+  <div class="panel">
+    <h2>4. Найденные прямые</h2>
+    <div class="canvasWrap" data-sync="lines"><canvas id="linesCanvas"></canvas></div>
+    <div class="stats" id="linesStats"></div>
   </div>
 </div>
 
@@ -72,12 +80,16 @@
 
   const dropZone = document.getElementById('dropZone');
   const fileInput = document.getElementById('fileInput');
+  const linesBtn = document.getElementById('linesBtn');
   const processBtn = document.getElementById('processBtn');
   const originalCanvas = document.getElementById('originalCanvas');
   const resultCanvas = document.getElementById('resultCanvas');
   const removedCanvas = document.getElementById('removedCanvas');
+  const linesCanvas = document.getElementById('linesCanvas');
   const statsDiv = document.getElementById('stats');
+  const linesStatsDiv = document.getElementById('linesStats');
   const zoomSel = document.getElementById('zoomSel');
+  const minRunRatioInput = document.getElementById('minRunRatio');
 
   dropZone.onclick = () => fileInput.click();
   dropZone.ondragover = e => { e.preventDefault(); dropZone.style.borderColor = '#1565c0'; };
@@ -97,11 +109,12 @@
       img.onload = () => {
         originalImage = img;
         imgW = img.width; imgH = img.height;
-        originalCanvas.width = imgW; originalCanvas.height = imgH;
+        [originalCanvas, resultCanvas, removedCanvas, linesCanvas].forEach(c => {
+          c.width = imgW; c.height = imgH;
+        });
         originalCanvas.getContext('2d').drawImage(img, 0, 0);
-        resultCanvas.width = imgW; resultCanvas.height = imgH;
-        removedCanvas.width = imgW; removedCanvas.height = imgH;
         processBtn.disabled = false;
+        linesBtn.disabled = false;
         dropZone.textContent = file.name + ' (' + imgW + '×' + imgH + ')';
         applyZoom();
         syncScroll();
@@ -111,10 +124,59 @@
     reader.readAsDataURL(file);
   }
 
+  // ===== Найти прямые (шаг 2.1) =====
+  linesBtn.onclick = () => {
+    if (!originalImage) return;
+    if (typeof Marking === 'undefined') {
+      linesStatsDiv.textContent = 'ОШИБКА: модуль Marking не загружен.';
+      return;
+    }
+    const imageData = originalCanvas.getContext('2d').getImageData(0, 0, imgW, imgH);
+    let result;
+    try {
+      result = Marking.detectLines(imageData, {
+        minRunRatio: parseFloat(minRunRatioInput.value) || 0.25,
+        maxGap: 2
+      });
+    } catch (err) {
+      linesStatsDiv.textContent = 'ОШИБКА: ' + err.message;
+      return;
+    }
+
+    // Рисуем: исходник полупрозрачным + прямые поверх
+    const ctx = linesCanvas.getContext('2d');
+    ctx.clearRect(0, 0, imgW, imgH);
+    ctx.globalAlpha = 0.3;
+    ctx.drawImage(originalImage, 0, 0);
+    ctx.globalAlpha = 1.0;
+
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#e53935'; // красные — горизонтали
+    for (const ln of result.horizontal) {
+      ctx.beginPath();
+      ctx.moveTo(ln.xStart, ln.y);
+      ctx.lineTo(ln.xEnd, ln.y);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = '#1e88e5'; // синие — вертикали
+    for (const ln of result.vertical) {
+      ctx.beginPath();
+      ctx.moveTo(ln.x, ln.yStart);
+      ctx.lineTo(ln.x, ln.yEnd);
+      ctx.stroke();
+    }
+
+    linesStatsDiv.textContent =
+      'Горизонталей: ' + result.horizontal.length + '\n' +
+      'Вертикалей: ' + result.vertical.length + '\n' +
+      'Порог: ' + minRunRatioInput.value + ' от размера';
+  };
+
+  // ===== Удалить разметку (шаг 4, исправленный) =====
   processBtn.onclick = () => {
     if (!originalImage) return;
     if (typeof Marking === 'undefined') {
-      statsDiv.textContent = 'ОШИБКА: модуль Marking не загружен. Проверьте lib/marking/marking.js';
+      statsDiv.textContent = 'ОШИБКА: модуль Marking не загружен.';
       return;
     }
     const imageData = originalCanvas.getContext('2d').getImageData(0, 0, imgW, imgH);
@@ -157,14 +219,12 @@
       const pct = parseInt(v, 10) || 100;
       w = Math.round(imgW * pct / 100) + 'px';
     }
-    originalCanvas.style.width = w;
-    resultCanvas.style.width = w;
-    removedCanvas.style.width = w;
+    [originalCanvas, resultCanvas, removedCanvas, linesCanvas].forEach(c => c.style.width = w);
     syncScroll(true);
   }
   zoomSel.onchange = applyZoom;
 
-  // ===== Синхронизация скролла =====
+  // ===== Синхронизация скролла (все 4 панели) =====
   const wraps = Array.from(document.querySelectorAll('.canvasWrap'));
   let syncing = false;
 
