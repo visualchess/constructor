@@ -91,7 +91,7 @@
 
 <div class="header">
   <h1>Тест удаления разметки</h1>
-  <span class="ver">v0.3 (22.12.2026 14:52)</span>
+  <span class="ver">v0.3 (22.12.2026 15:54)</span>
   <div class="upload-box" id="dropZone">Загрузить чертёж</div>
   <input type="file" id="fileInput" accept="image/*" style="display:none">
   <button id="linesBtn" disabled>Найти прямые</button>
@@ -215,7 +215,10 @@
     try {
       result = Marking.detectLines(imageData, {
         minRunRatio: parseFloat(minRunRatioInput.value) || 0.04,
-        maxGap: 2
+        maxGap: 2,
+        freeEndRatio: 0.005,
+        arrowThickness: 3,
+        legLength: 10
       });
     } catch (err) {
       linesStatsTip.textContent = 'ОШИБКА: ' + err.message;
@@ -229,24 +232,49 @@
     ctx.globalAlpha = 1.0;
 
     ctx.lineWidth = Math.max(2, Math.round(imgW / 1500));
-    ctx.strokeStyle = '#e53935';
-    for (const ln of result.horizontal) {
+
+    // Считаем статистику по типам концов
+    let freeCount = 0, arrowCount = 0, legCount = 0, plainCount = 0;
+
+    for (const ln of result.lines) {
+      const ends = ln.ends;
+      const endKeys = Object.keys(ends);
+      let hasFree = false, hasArrow = false, hasLeg = false;
+
+      for (const key of endKeys) {
+        if (ends[key].free) hasFree = true;
+        if (ends[key].arrow) hasArrow = true;
+        if (ends[key].leg) hasLeg = true;
+      }
+
+      if (hasFree) freeCount++;
+      else if (hasArrow) arrowCount++;
+      else if (hasLeg) legCount++;
+      else plainCount++;
+
+      // Цвет по типу
+      if (hasFree) ctx.strokeStyle = '#e53935'; // красный — свободные концы
+      else if (hasArrow) ctx.strokeStyle = '#fb8c00'; // оранжевый — стрелки
+      else if (hasLeg) ctx.strokeStyle = '#8e24aa'; // фиолетовый — ножки
+      else ctx.strokeStyle = '#1e88e5'; // синий — обычные
+
       ctx.beginPath();
-      ctx.moveTo(ln.xStart, ln.y);
-      ctx.lineTo(ln.xEnd, ln.y);
-      ctx.stroke();
-    }
-    ctx.strokeStyle = '#1e88e5';
-    for (const ln of result.vertical) {
-      ctx.beginPath();
-      ctx.moveTo(ln.x, ln.yStart);
-      ctx.lineTo(ln.x, ln.yEnd);
+      if (ln.type === 'horizontal') {
+        ctx.moveTo(ln.x1, ln.y1);
+        ctx.lineTo(ln.x2, ln.y2);
+      } else {
+        ctx.moveTo(ln.x1, ln.y1);
+        ctx.lineTo(ln.x2, ln.y2);
+      }
       ctx.stroke();
     }
 
     linesStatsTip.textContent =
-      'Горизонталей: ' + result.horizontal.length + '\n' +
-      'Вертикалей: ' + result.vertical.length + '\n' +
+      'Всего линий: ' + result.lines.length + '\n' +
+      'Свободные концы: ' + freeCount + '\n' +
+      'Стрелки: ' + arrowCount + '\n' +
+      'Ножки: ' + legCount + '\n' +
+      'Обычные: ' + plainCount + '\n' +
       'Порог: ' + minRunRatioInput.value + ' от размера';
   };
 
@@ -287,7 +315,6 @@
       'Удалено текста: ' + result.stats.textPx + ' px (' + result.stats.textBlobs + ' блобов)';
   };
 
-  // ===== МАСШТАБ =====
   function applyZoom() {
     const v = zoomSel.value;
     const canvases = [originalCanvas, resultCanvas, removedCanvas, linesCanvas];
@@ -310,7 +337,6 @@
   }
   zoomSel.onchange = applyZoom;
 
-  // ===== СИНХРОНИЗАЦИЯ СКРОЛЛА =====
   const wraps = Array.from(document.querySelectorAll('.canvasWrap'));
   let syncing = false;
 
@@ -355,7 +381,6 @@
     });
   });
 
-  // ===== РАСПАХИВАНИЕ ПАНЕЛЕЙ =====
   let maximizedPanel = null;
 
   document.querySelectorAll('.panel .maximize').forEach(btn => {
@@ -386,13 +411,11 @@
     btn.textContent = '⛶';
     btn.classList.remove('close-max');
     btn.title = 'Развернуть';
-    // Ждём, пока CSS применит изменения, потом пересчитываем масштаб
     setTimeout(() => { applyZoom(); syncScroll(true); }, 150);
   }
 
   overlay.onclick = () => { if (maximizedPanel) restorePanel(maximizedPanel); };
 
-  // ===== ПОЛНОЭКРАННЫЙ РЕЖИМ =====
   fsBtn.onclick = () => {
     if (!document.fullscreenElement) {
       document.documentElement.requestFullscreen().catch(() => {});
@@ -401,7 +424,6 @@
     }
   };
 
-  // Обработчик изменения полноэкранного режима
   document.addEventListener('fullscreenchange', () => {
     setTimeout(() => { applyZoom(); syncScroll(true); }, 200);
   });
