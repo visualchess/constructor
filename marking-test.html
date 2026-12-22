@@ -68,7 +68,6 @@
   .canvasWrap {
     flex: 1; overflow: auto; background: #fff; position: relative;
   }
-  /* ВАЖНО: canvas НЕ имеет width/height в CSS — их задаёт JS */
   canvas { display: block; }
 
   .overlay {
@@ -92,7 +91,7 @@
 
 <div class="header">
   <h1>Тест удаления разметки</h1>
-  <span class="ver">v0.3 (22.12.2026 13:16)</span>
+  <span class="ver">v0.3 (22.12.2026 14:52)</span>
   <div class="upload-box" id="dropZone">Загрузить чертёж</div>
   <input type="file" id="fileInput" accept="image/*" style="display:none">
   <button id="linesBtn" disabled>Найти прямые</button>
@@ -100,12 +99,10 @@
   <label>масштаб:
     <select id="zoomSel">
       <option value="fit" selected>Вписать</option>
-      <option value="25">25%</option>
       <option value="50">50%</option>
-      <option value="100">100%</option>     
+      <option value="100">100%</option>
       <option value="150">150%</option>
       <option value="200">200%</option>
-      <option value="400">400%</option>
     </select>
   </label>
   <label>порог: <input type="number" id="minRunRatio" value="0.04" min="0.01" max="0.9" step="0.01"></label>
@@ -159,7 +156,6 @@
 <script>
   let originalImage = null;
   let imgW = 0, imgH = 0;
-  let lastLinesResult = null;
 
   const dropZone = document.getElementById('dropZone');
   const fileInput = document.getElementById('fileInput');
@@ -201,8 +197,7 @@
         processBtn.disabled = false;
         linesBtn.disabled = false;
         dropZone.textContent = file.name + ' (' + imgW + '×' + imgH + ')';
-        // Задержка, чтобы панели получили размеры перед расчётом масштаба
-        setTimeout(() => { applyZoom(); syncScroll(); }, 50);
+        setTimeout(() => { applyZoom(); syncScroll(); }, 100);
       };
       img.src = e.target.result;
     };
@@ -226,7 +221,6 @@
       linesStatsTip.textContent = 'ОШИБКА: ' + err.message;
       return;
     }
-    lastLinesResult = result;
 
     const ctx = linesCanvas.getContext('2d');
     ctx.clearRect(0, 0, imgW, imgH);
@@ -294,19 +288,15 @@
   };
 
   // ===== МАСШТАБ =====
-  // Ключевое отличие от прошлого: считаем и width, и height через JS,
-  // потому что CSS-правило "width:100%" растягивает только ширину,
-  // а высота остаётся равной атрибуту canvas (imgH=2280).
   function applyZoom() {
     const v = zoomSel.value;
     const canvases = [originalCanvas, resultCanvas, removedCanvas, linesCanvas];
     canvases.forEach(canvas => {
+      const wrap = canvas.parentElement;
+      const wrapW = wrap.clientWidth;
+      const wrapH = wrap.clientHeight;
+      
       if (v === 'fit') {
-        // Берём размеры контейнера, в котором лежит canvas
-        const wrap = canvas.parentElement;
-        const wrapW = wrap.clientWidth;
-        const wrapH = wrap.clientHeight;
-        // Масштаб по меньшей оси — чтобы вписать целиком
         const scale = Math.min(wrapW / imgW, wrapH / imgH);
         canvas.style.width = Math.round(imgW * scale) + 'px';
         canvas.style.height = Math.round(imgH * scale) + 'px';
@@ -385,7 +375,7 @@
     btn.textContent = '✕';
     btn.classList.add('close-max');
     btn.title = 'Свернуть';
-    setTimeout(() => { applyZoom(); syncScroll(true); }, 50);
+    setTimeout(() => { applyZoom(); syncScroll(true); }, 100);
   }
 
   function restorePanel(panel) {
@@ -396,7 +386,8 @@
     btn.textContent = '⛶';
     btn.classList.remove('close-max');
     btn.title = 'Развернуть';
-    setTimeout(() => { applyZoom(); syncScroll(true); }, 50);
+    // Ждём, пока CSS применит изменения, потом пересчитываем масштаб
+    setTimeout(() => { applyZoom(); syncScroll(true); }, 150);
   }
 
   overlay.onclick = () => { if (maximizedPanel) restorePanel(maximizedPanel); };
@@ -409,6 +400,11 @@
       document.exitFullscreen();
     }
   };
+
+  // Обработчик изменения полноэкранного режима
+  document.addEventListener('fullscreenchange', () => {
+    setTimeout(() => { applyZoom(); syncScroll(true); }, 200);
+  });
 
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && maximizedPanel) restorePanel(maximizedPanel);
