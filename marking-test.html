@@ -98,7 +98,7 @@
 
 <div class="header">
   <h1>Тест удаления разметки</h1>
-  <span class="ver">v0.2 (21.12.2026)</span>
+  <span class="ver">v0.3 (21.12.2026 12:13)</span>
   <div class="upload-box" id="dropZone">Загрузить чертёж</div>
   <input type="file" id="fileInput" accept="image/*" style="display:none">
   <button id="linesBtn" disabled>Найти прямые</button>
@@ -219,8 +219,12 @@
         processBtn.disabled = false;
         linesBtn.disabled = false;
         dropZone.textContent = file.name + ' (' + imgW + '×' + imgH + ')';
-        applyZoom();
-        syncScroll();
+        
+        // Задержка, чтобы панель отрисовалась перед вычислением размеров
+        setTimeout(() => {
+          applyZoom();
+          syncScroll();
+        }, 100);
       };
       img.src = e.target.result;
     };
@@ -317,14 +321,29 @@
   // ===== Масштаб =====
   function applyZoom() {
     const v = zoomSel.value;
-    let w;
-    if (v === 'fit') {
-      w = '100%';
-    } else {
-      const pct = parseInt(v, 10) || 100;
-      w = Math.round(imgW * pct / 100) + 'px';
-    }
-    [originalCanvas, resultCanvas, removedCanvas, linesCanvas].forEach(c => c.style.width = w);
+    const wraps = document.querySelectorAll('.canvasWrap');
+    
+    [originalCanvas, resultCanvas, removedCanvas, linesCanvas].forEach((canvas, idx) => {
+      const wrap = wraps[idx];
+      if (!wrap) return;
+      
+      const wrapW = wrap.clientWidth;
+      const wrapH = wrap.clientHeight;
+      
+      if (v === 'fit') {
+        // Вписать: масштаб по меньшей оси
+        const scale = Math.min(wrapW / imgW, wrapH / imgH);
+        canvas.style.width = (imgW * scale) + 'px';
+        canvas.style.height = (imgH * scale) + 'px';
+      } else {
+        const pct = parseInt(v, 10) || 100;
+        const w = Math.round(imgW * pct / 100);
+        const h = Math.round(imgH * pct / 100);
+        canvas.style.width = w + 'px';
+        canvas.style.height = h + 'px';
+      }
+    });
+    
     syncScroll(true);
   }
   zoomSel.onchange = applyZoom;
