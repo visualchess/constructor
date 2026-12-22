@@ -91,7 +91,7 @@
 
 <div class="header">
   <h1>Тест удаления разметки</h1>
-  <span class="ver">v0.3 (22.12.2026 16:24)</span>
+  <span class="ver">v0.3.1 (22.12.2026 17:00)</span>
   <div class="upload-box" id="dropZone">Загрузить чертёж</div>
   <input type="file" id="fileInput" accept="image/*" style="display:none">
   <button id="linesBtn" disabled>Найти прямые</button>
@@ -204,6 +204,7 @@
     reader.readAsDataURL(file);
   }
 
+  // ===== НАЙТИ ПРЯМЫЕ =====
   linesBtn.onclick = () => {
     if (!originalImage) return;
     if (typeof Marking === 'undefined') {
@@ -233,10 +234,17 @@
 
     ctx.lineWidth = Math.max(2, Math.round(imgW / 1500));
 
-    // Считаем статистику по типам концов
+    // Фильтр по длине: только длинные линии (>10% от минимальной стороны)
+    const minLength = Math.min(imgW, imgH) * 0.1;
+
+    // Считаем линии, а не концы
     let freeCount = 0, arrowCount = 0, legCount = 0, plainCount = 0;
+    const longLines = [];
 
     for (const ln of result.lines) {
+      if (ln.length < minLength) continue;
+      longLines.push(ln);
+
       const ends = ln.ends;
       const endKeys = Object.keys(ends);
       let hasFree = false, hasArrow = false, hasLeg = false;
@@ -247,30 +255,27 @@
         if (ends[key].leg) hasLeg = true;
       }
 
-      if (hasFree) freeCount++;
-      else if (hasArrow) arrowCount++;
+      // Приоритет: стрелка > ножка > свободный конец > обычная
+      if (hasArrow) arrowCount++;
       else if (hasLeg) legCount++;
+      else if (hasFree) freeCount++;
       else plainCount++;
 
       // Цвет по типу
-      if (hasFree) ctx.strokeStyle = '#e53935'; // красный — свободные концы
-      else if (hasArrow) ctx.strokeStyle = '#fb8c00'; // оранжевый — стрелки
-      else if (hasLeg) ctx.strokeStyle = '#8e24aa'; // фиолетовый — ножки
-      else ctx.strokeStyle = '#1e88e5'; // синий — обычные
+      if (hasArrow) ctx.strokeStyle = '#fb8c00';
+      else if (hasLeg) ctx.strokeStyle = '#8e24aa';
+      else if (hasFree) ctx.strokeStyle = '#e53935';
+      else ctx.strokeStyle = '#1e88e5';
 
       ctx.beginPath();
-      if (ln.type === 'horizontal') {
-        ctx.moveTo(ln.x1, ln.y1);
-        ctx.lineTo(ln.x2, ln.y2);
-      } else {
-        ctx.moveTo(ln.x1, ln.y1);
-        ctx.lineTo(ln.x2, ln.y2);
-      }
+      ctx.moveTo(ln.x1, ln.y1);
+      ctx.lineTo(ln.x2, ln.y2);
       ctx.stroke();
     }
 
     linesStatsTip.textContent =
       'Всего линий: ' + result.lines.length + '\n' +
+      'Длинных (>' + (minLength).toFixed(0) + 'px): ' + longLines.length + '\n' +
       'Свободные концы: ' + freeCount + '\n' +
       'Стрелки: ' + arrowCount + '\n' +
       'Ножки: ' + legCount + '\n' +
@@ -278,6 +283,7 @@
       'Порог: ' + minRunRatioInput.value + ' от размера';
   };
 
+  // ===== УДАЛИТЬ РАЗМЕТКУ =====
   processBtn.onclick = () => {
     if (!originalImage) return;
     if (typeof Marking === 'undefined') {
@@ -315,6 +321,7 @@
       'Удалено текста: ' + result.stats.textPx + ' px (' + result.stats.textBlobs + ' блобов)';
   };
 
+  // ===== МАСШТАБ =====
   function applyZoom() {
     const v = zoomSel.value;
     const canvases = [originalCanvas, resultCanvas, removedCanvas, linesCanvas];
@@ -337,6 +344,7 @@
   }
   zoomSel.onchange = applyZoom;
 
+  // ===== СИНХРОНИЗАЦИЯ СКРОЛЛА =====
   const wraps = Array.from(document.querySelectorAll('.canvasWrap'));
   let syncing = false;
 
@@ -381,6 +389,7 @@
     });
   });
 
+  // ===== РАСПАХИВАНИЕ ПАНЕЛЕЙ =====
   let maximizedPanel = null;
 
   document.querySelectorAll('.panel .maximize').forEach(btn => {
@@ -416,6 +425,7 @@
 
   overlay.onclick = () => { if (maximizedPanel) restorePanel(maximizedPanel); };
 
+  // ===== ПОЛНОЭКРАННЫЙ РЕЖИМ =====
   fsBtn.onclick = () => {
     if (!document.fullscreenElement) {
       document.documentElement.requestFullscreen().catch(() => {});
