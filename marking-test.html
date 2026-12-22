@@ -7,7 +7,6 @@
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; font: 13px/1.4 sans-serif; background: #f5f5f5; }
 
-  /* Верхняя строка: заголовок + файл + кнопки + поля */
   .header {
     display: flex; align-items: center; gap: 10px; padding: 6px 10px;
     background: #fff; border-bottom: 1px solid #ddd; height: 40px;
@@ -30,12 +29,9 @@
   .header select, .header input[type=number] { padding: 3px; font-size: 12px; }
   .header input[type=number] { width: 55px; }
   .header .spacer { flex: 1; }
-  .header .fs-btn {
-    background: #555; padding: 5px 8px;
-  }
+  .header .fs-btn { background: #555; padding: 5px 8px; }
   .header .fs-btn:hover { background: #333; }
 
-  /* Сетка 2×2 */
   .grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -45,7 +41,6 @@
     height: calc(100vh - 40px);
   }
 
-  /* Панель */
   .panel {
     background: #fff; border-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);
     display: flex; flex-direction: column; overflow: hidden;
@@ -73,16 +68,15 @@
   .canvasWrap {
     flex: 1; overflow: auto; background: #fff; position: relative;
   }
+  /* ВАЖНО: canvas НЕ имеет width/height в CSS — их задаёт JS */
   canvas { display: block; }
 
-  /* Оверлей при максимизации — затемнение остальных панелей */
   .overlay {
     display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.4);
     z-index: 999;
   }
   .overlay.active { display: block; }
 
-  /* Tooltip для статистики */
   .stats-tip {
     position: absolute; bottom: 8px; left: 8px; right: 8px;
     background: rgba(0,0,0,0.75); color: #fff; padding: 6px 10px;
@@ -98,7 +92,7 @@
 
 <div class="header">
   <h1>Тест удаления разметки</h1>
-  <span class="ver">v0.3 (22.12.2026 12:59)</span>
+  <span class="ver">v0.3 (22.12.2026 13:16)</span>
   <div class="upload-box" id="dropZone">Загрузить чертёж</div>
   <input type="file" id="fileInput" accept="image/*" style="display:none">
   <button id="linesBtn" disabled>Найти прямые</button>
@@ -106,10 +100,12 @@
   <label>масштаб:
     <select id="zoomSel">
       <option value="fit" selected>Вписать</option>
+      <option value="25">25%</option>
       <option value="50">50%</option>
-      <option value="100">100%</option>
+      <option value="100">100%</option>     
       <option value="150">150%</option>
       <option value="200">200%</option>
+      <option value="400">400%</option>
     </select>
   </label>
   <label>порог: <input type="number" id="minRunRatio" value="0.04" min="0.01" max="0.9" step="0.01"></label>
@@ -123,21 +119,15 @@
   <div class="panel" id="panel1">
     <div class="panel-header">
       <span class="title">1. Исходное изображение</span>
-      <div class="win-btns">
-        <button class="win-btn maximize" title="Развернуть">⛶</button>
-      </div>
+      <div class="win-btns"><button class="win-btn maximize" title="Развернуть">⛶</button></div>
     </div>
-    <div class="canvasWrap" data-sync="orig">
-      <canvas id="originalCanvas"></canvas>
-    </div>
+    <div class="canvasWrap" data-sync="orig"><canvas id="originalCanvas"></canvas></div>
   </div>
 
   <div class="panel" id="panel2">
     <div class="panel-header">
       <span class="title">2. Результат удаления</span>
-      <div class="win-btns">
-        <button class="win-btn maximize" title="Развернуть">⛶</button>
-      </div>
+      <div class="win-btns"><button class="win-btn maximize" title="Развернуть">⛶</button></div>
     </div>
     <div class="canvasWrap" data-sync="res">
       <canvas id="resultCanvas"></canvas>
@@ -148,9 +138,7 @@
   <div class="panel" id="panel3">
     <div class="panel-header">
       <span class="title">3. Найденные прямые</span>
-      <div class="win-btns">
-        <button class="win-btn maximize" title="Развернуть">⛶</button>
-      </div>
+      <div class="win-btns"><button class="win-btn maximize" title="Развернуть">⛶</button></div>
     </div>
     <div class="canvasWrap" data-sync="lines">
       <canvas id="linesCanvas"></canvas>
@@ -161,13 +149,9 @@
   <div class="panel" id="panel4">
     <div class="panel-header">
       <span class="title">4. Удалённые пиксели</span>
-      <div class="win-btns">
-        <button class="win-btn maximize" title="Развернуть">⛶</button>
-      </div>
+      <div class="win-btns"><button class="win-btn maximize" title="Развернуть">⛶</button></div>
     </div>
-    <div class="canvasWrap" data-sync="rem">
-      <canvas id="removedCanvas"></canvas>
-    </div>
+    <div class="canvasWrap" data-sync="rem"><canvas id="removedCanvas"></canvas></div>
   </div>
 </div>
 
@@ -176,7 +160,6 @@
   let originalImage = null;
   let imgW = 0, imgH = 0;
   let lastLinesResult = null;
-  let lastRemoveStats = null;
 
   const dropZone = document.getElementById('dropZone');
   const fileInput = document.getElementById('fileInput');
@@ -192,7 +175,6 @@
   const minRunRatioInput = document.getElementById('minRunRatio');
   const fsBtn = document.getElementById('fsBtn');
   const overlay = document.getElementById('overlay');
-  const grid = document.getElementById('grid');
 
   dropZone.onclick = () => fileInput.click();
   dropZone.ondragover = e => { e.preventDefault(); dropZone.style.borderColor = '#1565c0'; };
@@ -219,19 +201,14 @@
         processBtn.disabled = false;
         linesBtn.disabled = false;
         dropZone.textContent = file.name + ' (' + imgW + '×' + imgH + ')';
-        
-        // Задержка, чтобы панель отрисовалась перед вычислением размеров
-        setTimeout(() => {
-          applyZoom();
-          syncScroll();
-        }, 100);
+        // Задержка, чтобы панели получили размеры перед расчётом масштаба
+        setTimeout(() => { applyZoom(); syncScroll(); }, 50);
       };
       img.src = e.target.result;
     };
     reader.readAsDataURL(file);
   }
 
-  // ===== Найти прямые =====
   linesBtn.onclick = () => {
     if (!originalImage) return;
     if (typeof Marking === 'undefined') {
@@ -279,7 +256,6 @@
       'Порог: ' + minRunRatioInput.value + ' от размера';
   };
 
-  // ===== Удалить разметку =====
   processBtn.onclick = () => {
     if (!originalImage) return;
     if (typeof Marking === 'undefined') {
@@ -296,7 +272,6 @@
       statsTip.textContent = 'ОШИБКА: ' + err.message;
       return;
     }
-    lastRemoveStats = result.stats;
 
     resultCanvas.getContext('2d').putImageData(new ImageData(result.clean, imgW, imgH), 0, 0);
 
@@ -318,37 +293,34 @@
       'Удалено текста: ' + result.stats.textPx + ' px (' + result.stats.textBlobs + ' блобов)';
   };
 
-  // ===== Масштаб =====
+  // ===== МАСШТАБ =====
+  // Ключевое отличие от прошлого: считаем и width, и height через JS,
+  // потому что CSS-правило "width:100%" растягивает только ширину,
+  // а высота остаётся равной атрибуту canvas (imgH=2280).
   function applyZoom() {
     const v = zoomSel.value;
-    const wraps = document.querySelectorAll('.canvasWrap');
-    
-    [originalCanvas, resultCanvas, removedCanvas, linesCanvas].forEach((canvas, idx) => {
-      const wrap = wraps[idx];
-      if (!wrap) return;
-      
-      const wrapW = wrap.clientWidth;
-      const wrapH = wrap.clientHeight;
-      
+    const canvases = [originalCanvas, resultCanvas, removedCanvas, linesCanvas];
+    canvases.forEach(canvas => {
       if (v === 'fit') {
-        // Вписать: масштаб по меньшей оси
+        // Берём размеры контейнера, в котором лежит canvas
+        const wrap = canvas.parentElement;
+        const wrapW = wrap.clientWidth;
+        const wrapH = wrap.clientHeight;
+        // Масштаб по меньшей оси — чтобы вписать целиком
         const scale = Math.min(wrapW / imgW, wrapH / imgH);
-        canvas.style.width = (imgW * scale) + 'px';
-        canvas.style.height = (imgH * scale) + 'px';
+        canvas.style.width = Math.round(imgW * scale) + 'px';
+        canvas.style.height = Math.round(imgH * scale) + 'px';
       } else {
         const pct = parseInt(v, 10) || 100;
-        const w = Math.round(imgW * pct / 100);
-        const h = Math.round(imgH * pct / 100);
-        canvas.style.width = w + 'px';
-        canvas.style.height = h + 'px';
+        canvas.style.width = Math.round(imgW * pct / 100) + 'px';
+        canvas.style.height = Math.round(imgH * pct / 100) + 'px';
       }
     });
-    
     syncScroll(true);
   }
   zoomSel.onchange = applyZoom;
 
-  // ===== Синхронизация скролла =====
+  // ===== СИНХРОНИЗАЦИЯ СКРОЛЛА =====
   const wraps = Array.from(document.querySelectorAll('.canvasWrap'));
   let syncing = false;
 
@@ -393,20 +365,15 @@
     });
   });
 
-  // ===== Распахивание панелей =====
+  // ===== РАСПАХИВАНИЕ ПАНЕЛЕЙ =====
   let maximizedPanel = null;
 
   document.querySelectorAll('.panel .maximize').forEach(btn => {
     btn.onclick = () => {
       const panel = btn.closest('.panel');
-      if (maximizedPanel && maximizedPanel !== panel) {
-        restorePanel(maximizedPanel);
-      }
-      if (panel.classList.contains('maximized')) {
-        restorePanel(panel);
-      } else {
-        maximizePanel(panel);
-      }
+      if (maximizedPanel && maximizedPanel !== panel) restorePanel(maximizedPanel);
+      if (panel.classList.contains('maximized')) restorePanel(panel);
+      else maximizePanel(panel);
     };
   });
 
@@ -414,13 +381,11 @@
     panel.classList.add('maximized');
     overlay.classList.add('active');
     maximizedPanel = panel;
-    // Меняем кнопку на "свернуть"
     const btn = panel.querySelector('.maximize');
     btn.textContent = '✕';
     btn.classList.add('close-max');
     btn.title = 'Свернуть';
-    // Пересчитываем скролл после resize
-    setTimeout(() => syncScroll(true), 50);
+    setTimeout(() => { applyZoom(); syncScroll(true); }, 50);
   }
 
   function restorePanel(panel) {
@@ -431,14 +396,12 @@
     btn.textContent = '⛶';
     btn.classList.remove('close-max');
     btn.title = 'Развернуть';
-    setTimeout(() => syncScroll(true), 50);
+    setTimeout(() => { applyZoom(); syncScroll(true); }, 50);
   }
 
-  overlay.onclick = () => {
-    if (maximizedPanel) restorePanel(maximizedPanel);
-  };
+  overlay.onclick = () => { if (maximizedPanel) restorePanel(maximizedPanel); };
 
-  // ===== Полноэкранный режим =====
+  // ===== ПОЛНОЭКРАННЫЙ РЕЖИМ =====
   fsBtn.onclick = () => {
     if (!document.fullscreenElement) {
       document.documentElement.requestFullscreen().catch(() => {});
@@ -447,11 +410,8 @@
     }
   };
 
-  // Esc закрывает maximized панель
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && maximizedPanel) {
-      restorePanel(maximizedPanel);
-    }
+    if (e.key === 'Escape' && maximizedPanel) restorePanel(maximizedPanel);
   });
 </script>
 </body>
