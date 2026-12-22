@@ -4,72 +4,170 @@
 <meta charset="utf-8">
 <title>Тест удаления разметки</title>
 <style>
-  body { font: 14px/1.5 sans-serif; margin: 10px; background: #f5f5f5; }
-  h1 { margin: 0; font-size: 18px; display: inline-block; }
-  .header { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; margin-bottom: 10px; }
-  .upload-box { border: 2px dashed #ccc; padding: 6px 14px; border-radius: 4px; cursor: pointer; font-size: 13px; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; font: 13px/1.4 sans-serif; background: #f5f5f5; }
+
+  /* Верхняя строка: заголовок + файл + кнопки + поля */
+  .header {
+    display: flex; align-items: center; gap: 10px; padding: 6px 10px;
+    background: #fff; border-bottom: 1px solid #ddd; height: 40px;
+    flex-wrap: nowrap;
+  }
+  .header h1 { margin: 0; font-size: 15px; white-space: nowrap; }
+  .header .ver { font-size: 11px; color: #888; white-space: nowrap; }
+  .upload-box {
+    border: 1px dashed #ccc; padding: 4px 10px; border-radius: 4px;
+    cursor: pointer; font-size: 12px; white-space: nowrap;
+  }
   .upload-box:hover { border-color: #1565c0; background: #f0f8ff; }
-  .toolbar { margin-bottom: 10px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  button { padding: 6px 12px; background: #1565c0; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; }
-  button:hover { background: #0d47a1; }
-  button:disabled { background: #ccc; cursor: default; }
-  button.alt { background: #2e7d32; }
-  button.alt:hover { background: #1b5e20; }
-  select { padding: 4px; font-size: 13px; }
-  .toolbar label { font-size: 13px; color: #555; }
-  .panels { display: flex; flex-wrap: wrap; gap: 10px; }
-  .panel { background: #fff; padding: 10px; border-radius: 6px; box-shadow: 0 2px 6px rgba(0,0,0,0.1);
-           flex: 1 1 300px; min-width: 280px; }
-  .panel h2 { margin: 0 0 8px 0; font-size: 14px; }
-  .canvasWrap { overflow: auto; border: 1px solid #ddd; background: #fff; height: 60vh; }
+  .header button {
+    padding: 5px 10px; background: #1565c0; color: #fff; border: none;
+    border-radius: 4px; cursor: pointer; font-size: 12px; white-space: nowrap;
+  }
+  .header button:hover { background: #0d47a1; }
+  .header button:disabled { background: #ccc; cursor: default; }
+  .header label { font-size: 12px; color: #555; white-space: nowrap; }
+  .header select, .header input[type=number] { padding: 3px; font-size: 12px; }
+  .header input[type=number] { width: 55px; }
+  .header .spacer { flex: 1; }
+  .header .fs-btn {
+    background: #555; padding: 5px 8px;
+  }
+  .header .fs-btn:hover { background: #333; }
+
+  /* Сетка 2×2 */
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 6px;
+    padding: 6px;
+    height: calc(100vh - 40px);
+  }
+
+  /* Панель */
+  .panel {
+    background: #fff; border-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    display: flex; flex-direction: column; overflow: hidden;
+    position: relative;
+  }
+  .panel.maximized {
+    position: fixed; inset: 0; z-index: 1000; border-radius: 0;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+  }
+  .panel-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 4px 8px; background: #fafafa; border-bottom: 1px solid #eee;
+    font-size: 13px; font-weight: 600; flex-shrink: 0;
+  }
+  .panel-header .title { flex: 1; }
+  .panel-header .win-btns { display: flex; gap: 4px; }
+  .panel-header .win-btn {
+    width: 22px; height: 22px; border: none; background: transparent;
+    cursor: pointer; font-size: 14px; line-height: 1; border-radius: 3px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .panel-header .win-btn:hover { background: #e0e0e0; }
+  .panel-header .win-btn.close-max:hover { background: #e53935; color: #fff; }
+
+  .canvasWrap {
+    flex: 1; overflow: auto; background: #fff; position: relative;
+  }
   canvas { display: block; }
-  .stats { font-family: monospace; background: #f0f0f0; padding: 6px; border-radius: 4px; margin-top: 6px; font-size: 12px; white-space: pre-wrap; }
+
+  /* Оверлей при максимизации — затемнение остальных панелей */
+  .overlay {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.4);
+    z-index: 999;
+  }
+  .overlay.active { display: block; }
+
+  /* Tooltip для статистики */
+  .stats-tip {
+    position: absolute; bottom: 8px; left: 8px; right: 8px;
+    background: rgba(0,0,0,0.75); color: #fff; padding: 6px 10px;
+    border-radius: 4px; font-family: monospace; font-size: 11px;
+    white-space: pre-wrap; pointer-events: none; opacity: 0;
+    transition: opacity 0.15s;
+    z-index: 10;
+  }
+  .canvasWrap:hover .stats-tip { opacity: 1; }
 </style>
 </head>
 <body>
 
 <div class="header">
-  <h1>Тест удаления разметки <span style="font-size:12px;color:#888;">v0.2 (21.12.2026)</span></h1>
-  <div class="upload-box" id="dropZone">Загрузить чертёж (клик или drag&drop)</div>
+  <h1>Тест удаления разметки</h1>
+  <span class="ver">v0.2 (21.12.2026)</span>
+  <div class="upload-box" id="dropZone">Загрузить чертёж</div>
   <input type="file" id="fileInput" accept="image/*" style="display:none">
-</div>
-
-<div class="toolbar">
   <button id="linesBtn" disabled>Найти прямые</button>
   <button id="processBtn" disabled>Удалить разметку</button>
   <label>масштаб:
     <select id="zoomSel">
       <option value="fit" selected>Вписать</option>
       <option value="50">50%</option>
-      <option value="100">100% (1:1)</option>
+      <option value="100">100%</option>
       <option value="150">150%</option>
       <option value="200">200%</option>
     </select>
   </label>
-  <label>порог прямой: <input type="number" id="minRunRatio" value="0.25" min="0.05" max="0.9" step="0.05" style="width:60px"></label>
+  <label>порог: <input type="number" id="minRunRatio" value="0.04" min="0.01" max="0.9" step="0.01"></label>
+  <div class="spacer"></div>
+  <button class="fs-btn" id="fsBtn" title="Полноэкранный режим">⛶</button>
 </div>
 
-<div class="panels">
-  <div class="panel">
-    <h2>1. Исходное изображение</h2>
-    <div class="canvasWrap" data-sync="orig"><canvas id="originalCanvas"></canvas></div>
+<div class="overlay" id="overlay"></div>
+
+<div class="grid" id="grid">
+  <div class="panel" id="panel1">
+    <div class="panel-header">
+      <span class="title">1. Исходное изображение</span>
+      <div class="win-btns">
+        <button class="win-btn maximize" title="Развернуть">⛶</button>
+      </div>
+    </div>
+    <div class="canvasWrap" data-sync="orig">
+      <canvas id="originalCanvas"></canvas>
+    </div>
   </div>
 
-  <div class="panel">
-    <h2>2. Результат удаления</h2>
-    <div class="canvasWrap" data-sync="res"><canvas id="resultCanvas"></canvas></div>
-    <div class="stats" id="stats"></div>
+  <div class="panel" id="panel2">
+    <div class="panel-header">
+      <span class="title">2. Результат удаления</span>
+      <div class="win-btns">
+        <button class="win-btn maximize" title="Развернуть">⛶</button>
+      </div>
+    </div>
+    <div class="canvasWrap" data-sync="res">
+      <canvas id="resultCanvas"></canvas>
+      <div class="stats-tip" id="statsTip"></div>
+    </div>
   </div>
 
-  <div class="panel">
-    <h2>3. Удалённые пиксели</h2>
-    <div class="canvasWrap" data-sync="rem"><canvas id="removedCanvas"></canvas></div>
+  <div class="panel" id="panel3">
+    <div class="panel-header">
+      <span class="title">3. Найденные прямые</span>
+      <div class="win-btns">
+        <button class="win-btn maximize" title="Развернуть">⛶</button>
+      </div>
+    </div>
+    <div class="canvasWrap" data-sync="lines">
+      <canvas id="linesCanvas"></canvas>
+      <div class="stats-tip" id="linesStatsTip"></div>
+    </div>
   </div>
 
-  <div class="panel">
-    <h2>4. Найденные прямые</h2>
-    <div class="canvasWrap" data-sync="lines"><canvas id="linesCanvas"></canvas></div>
-    <div class="stats" id="linesStats"></div>
+  <div class="panel" id="panel4">
+    <div class="panel-header">
+      <span class="title">4. Удалённые пиксели</span>
+      <div class="win-btns">
+        <button class="win-btn maximize" title="Развернуть">⛶</button>
+      </div>
+    </div>
+    <div class="canvasWrap" data-sync="rem">
+      <canvas id="removedCanvas"></canvas>
+    </div>
   </div>
 </div>
 
@@ -77,6 +175,8 @@
 <script>
   let originalImage = null;
   let imgW = 0, imgH = 0;
+  let lastLinesResult = null;
+  let lastRemoveStats = null;
 
   const dropZone = document.getElementById('dropZone');
   const fileInput = document.getElementById('fileInput');
@@ -86,10 +186,13 @@
   const resultCanvas = document.getElementById('resultCanvas');
   const removedCanvas = document.getElementById('removedCanvas');
   const linesCanvas = document.getElementById('linesCanvas');
-  const statsDiv = document.getElementById('stats');
-  const linesStatsDiv = document.getElementById('linesStats');
+  const statsTip = document.getElementById('statsTip');
+  const linesStatsTip = document.getElementById('linesStatsTip');
   const zoomSel = document.getElementById('zoomSel');
   const minRunRatioInput = document.getElementById('minRunRatio');
+  const fsBtn = document.getElementById('fsBtn');
+  const overlay = document.getElementById('overlay');
+  const grid = document.getElementById('grid');
 
   dropZone.onclick = () => fileInput.click();
   dropZone.ondragover = e => { e.preventDefault(); dropZone.style.borderColor = '#1565c0'; };
@@ -124,41 +227,41 @@
     reader.readAsDataURL(file);
   }
 
-  // ===== Найти прямые (шаг 2.1) =====
+  // ===== Найти прямые =====
   linesBtn.onclick = () => {
     if (!originalImage) return;
     if (typeof Marking === 'undefined') {
-      linesStatsDiv.textContent = 'ОШИБКА: модуль Marking не загружен.';
+      linesStatsTip.textContent = 'ОШИБКА: модуль Marking не загружен.';
       return;
     }
     const imageData = originalCanvas.getContext('2d').getImageData(0, 0, imgW, imgH);
     let result;
     try {
       result = Marking.detectLines(imageData, {
-        minRunRatio: parseFloat(minRunRatioInput.value) || 0.25,
+        minRunRatio: parseFloat(minRunRatioInput.value) || 0.04,
         maxGap: 2
       });
     } catch (err) {
-      linesStatsDiv.textContent = 'ОШИБКА: ' + err.message;
+      linesStatsTip.textContent = 'ОШИБКА: ' + err.message;
       return;
     }
+    lastLinesResult = result;
 
-    // Рисуем: исходник полупрозрачным + прямые поверх
     const ctx = linesCanvas.getContext('2d');
     ctx.clearRect(0, 0, imgW, imgH);
     ctx.globalAlpha = 0.3;
     ctx.drawImage(originalImage, 0, 0);
     ctx.globalAlpha = 1.0;
 
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = '#e53935'; // красные — горизонтали
+    ctx.lineWidth = Math.max(2, Math.round(imgW / 1500));
+    ctx.strokeStyle = '#e53935';
     for (const ln of result.horizontal) {
       ctx.beginPath();
       ctx.moveTo(ln.xStart, ln.y);
       ctx.lineTo(ln.xEnd, ln.y);
       ctx.stroke();
     }
-    ctx.strokeStyle = '#1e88e5'; // синие — вертикали
+    ctx.strokeStyle = '#1e88e5';
     for (const ln of result.vertical) {
       ctx.beginPath();
       ctx.moveTo(ln.x, ln.yStart);
@@ -166,17 +269,17 @@
       ctx.stroke();
     }
 
-    linesStatsDiv.textContent =
+    linesStatsTip.textContent =
       'Горизонталей: ' + result.horizontal.length + '\n' +
       'Вертикалей: ' + result.vertical.length + '\n' +
       'Порог: ' + minRunRatioInput.value + ' от размера';
   };
 
-  // ===== Удалить разметку (шаг 4, исправленный) =====
+  // ===== Удалить разметку =====
   processBtn.onclick = () => {
     if (!originalImage) return;
     if (typeof Marking === 'undefined') {
-      statsDiv.textContent = 'ОШИБКА: модуль Marking не загружен.';
+      statsTip.textContent = 'ОШИБКА: модуль Marking не загружен.';
       return;
     }
     const imageData = originalCanvas.getContext('2d').getImageData(0, 0, imgW, imgH);
@@ -186,9 +289,10 @@
         axisBand: 3, minTextSize: 2, maxTextSize: 600, maxAspectRatio: 3
       });
     } catch (err) {
-      statsDiv.textContent = 'ОШИБКА: ' + err.message;
+      statsTip.textContent = 'ОШИБКА: ' + err.message;
       return;
     }
+    lastRemoveStats = result.stats;
 
     resultCanvas.getContext('2d').putImageData(new ImageData(result.clean, imgW, imgH), 0, 0);
 
@@ -203,13 +307,14 @@
     }
     remCtx.putImageData(remImg, 0, 0);
 
-    statsDiv.textContent =
+    statsTip.textContent =
       'Размер: ' + result.stats.width + '×' + result.stats.height + '\n' +
       'Удалено оси: ' + result.stats.axisPx + ' px\n' +
       'Сохранено вала: ' + result.stats.keptVal + ' px\n' +
       'Удалено текста: ' + result.stats.textPx + ' px (' + result.stats.textBlobs + ' блобов)';
   };
 
+  // ===== Масштаб =====
   function applyZoom() {
     const v = zoomSel.value;
     let w;
@@ -224,7 +329,7 @@
   }
   zoomSel.onchange = applyZoom;
 
-  // ===== Синхронизация скролла (все 4 панели) =====
+  // ===== Синхронизация скролла =====
   const wraps = Array.from(document.querySelectorAll('.canvasWrap'));
   let syncing = false;
 
@@ -267,6 +372,67 @@
       }
       syncing = false;
     });
+  });
+
+  // ===== Распахивание панелей =====
+  let maximizedPanel = null;
+
+  document.querySelectorAll('.panel .maximize').forEach(btn => {
+    btn.onclick = () => {
+      const panel = btn.closest('.panel');
+      if (maximizedPanel && maximizedPanel !== panel) {
+        restorePanel(maximizedPanel);
+      }
+      if (panel.classList.contains('maximized')) {
+        restorePanel(panel);
+      } else {
+        maximizePanel(panel);
+      }
+    };
+  });
+
+  function maximizePanel(panel) {
+    panel.classList.add('maximized');
+    overlay.classList.add('active');
+    maximizedPanel = panel;
+    // Меняем кнопку на "свернуть"
+    const btn = panel.querySelector('.maximize');
+    btn.textContent = '✕';
+    btn.classList.add('close-max');
+    btn.title = 'Свернуть';
+    // Пересчитываем скролл после resize
+    setTimeout(() => syncScroll(true), 50);
+  }
+
+  function restorePanel(panel) {
+    panel.classList.remove('maximized');
+    overlay.classList.remove('active');
+    maximizedPanel = null;
+    const btn = panel.querySelector('.maximize');
+    btn.textContent = '⛶';
+    btn.classList.remove('close-max');
+    btn.title = 'Развернуть';
+    setTimeout(() => syncScroll(true), 50);
+  }
+
+  overlay.onclick = () => {
+    if (maximizedPanel) restorePanel(maximizedPanel);
+  };
+
+  // ===== Полноэкранный режим =====
+  fsBtn.onclick = () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    } else {
+      document.exitFullscreen();
+    }
+  };
+
+  // Esc закрывает maximized панель
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && maximizedPanel) {
+      restorePanel(maximizedPanel);
+    }
   });
 </script>
 </body>
