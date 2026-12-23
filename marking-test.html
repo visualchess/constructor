@@ -70,6 +70,15 @@
   }
   canvas { display: block; }
 
+  /* SVG-оверлей для лупы и найденных линий */
+  .svgOverlay {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 5;
+  }
+  .svgOverlay .lens {
+    pointer-events: all; cursor: move;
+  }
+
   .overlay {
     display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.4);
     z-index: 999;
@@ -91,7 +100,7 @@
 
 <div class="header">
   <h1>Тест удаления разметки</h1>
-  <span class="ver">v0.3.2 (23.12.2026 16:09)</span>
+  <span class="ver">v0.4 (23.12.2026 16:52)</span>
   <div class="upload-box" id="dropZone">Загрузить чертёж</div>
   <input type="file" id="fileInput" accept="image/*" style="display:none">
   <button id="linesBtn" disabled>Найти прямые</button>
@@ -118,7 +127,10 @@
       <span class="title">1. Исходное изображение</span>
       <div class="win-btns"><button class="win-btn maximize" title="Развернуть">⛶</button></div>
     </div>
-    <div class="canvasWrap" data-sync="orig"><canvas id="originalCanvas"></canvas></div>
+    <div class="canvasWrap" data-sync="orig" id="wrap1">
+      <canvas id="originalCanvas"></canvas>
+      <svg class="svgOverlay" id="svgOverlay"></svg>
+    </div>
   </div>
 
   <div class="panel" id="panel2">
@@ -156,6 +168,8 @@
 <script>
   let originalImage = null;
   let imgW = 0, imgH = 0;
+  let lensX = 100, lensY = 100; // позиция лупы в CSS-пикселях
+  const lensSize = 120; // размер лупы
 
   const dropZone = document.getElementById('dropZone');
   const fileInput = document.getElementById('fileInput');
@@ -171,6 +185,8 @@
   const minRunRatioInput = document.getElementById('minRunRatio');
   const fsBtn = document.getElementById('fsBtn');
   const overlay = document.getElementById('overlay');
+  const svgOverlay = document.getElementById('svgOverlay');
+  const wrap1 = document.getElementById('wrap1');
 
   dropZone.onclick = () => fileInput.click();
   dropZone.ondragover = e => { e.preventDefault(); dropZone.style.borderColor = '#1565c0'; };
@@ -197,11 +213,155 @@
         processBtn.disabled = false;
         linesBtn.disabled = false;
         dropZone.textContent = file.name + ' (' + imgW + '×' + imgH + ')';
-        setTimeout(() => { applyZoom(); syncScroll(); }, 100);
+        setTimeout(() => { applyZoom(); syncScroll(); createLens(); }, 100);
       };
       img.src = e.target.result;
     };
     reader.readAsDataURL(file);
+  }
+
+  // ===== ЛУПА (Drag & Drop) =====
+  function createLens() {
+    svgOverlay.innerHTML = '';
+    const ns = 'http://www.w3.org/2000/svg';
+
+    // Группа лупы
+    const lensGroup = document.createElementNS(ns, 'g');
+    lensGroup.classList.add('lens');
+
+    // Полупрозрачный прямоугольник
+    const rect = document.createElementNS(ns, 'rect');
+    rect.setAttribute('x', lensX);
+    rect.setAttribute('y', lensY);
+    rect.setAttribute('width', lensSize);
+    rect.setAttribute('height', lensSize);
+    rect.setAttribute('fill', 'rgba(255, 255, 0, 0.3)');
+    rect.setAttribute('stroke', '#ff0');
+    rect.setAttribute('stroke-width', '2');
+    lensGroup.appendChild(rect);
+
+    // Крестик в центре
+    const cx = lensX + lensSize / 2;
+    const cy = lensY + lensSize / 2;
+    const cross1 = document.createElementNS(ns, 'line');
+    cross1.setAttribute('x1', cx - 10); cross1.setAttribute('y1', cy);
+    cross1.setAttribute('x2', cx + 10); cross1.setAttribute('y2', cy);
+    cross1.setAttribute('stroke', '#ff0'); cross1.setAttribute('stroke-width', '1');
+    lensGroup.appendChild(cross1);
+
+    const cross2 = document.createElementNS(ns, 'line');
+    cross2.setAttribute('x1', cx); cross2.setAttribute('y1', cy - 10);
+    cross2.setAttribute('x2', cx); cross2.setAttribute('y2', cy + 10);
+    cross2.setAttribute('stroke', '#ff0'); cross2.setAttribute('stroke-width', '1');
+    lensGroup.appendChild(cross2);
+
+    svgOverlay.appendChild(lensGroup);
+
+    // Drag & Drop
+    let dragging = false, startX, startY;
+    lensGroup.addEventListener('mousedown', e => {
+      dragging = true;
+      startX = e.clientX - lensX;
+      startY = e.clientY - lensY;
+      e.preventDefault();
+    });
+    document.addEventListener('mousemove', e => {
+      if (!dragging) return;
+      lensX = e.clientX - startX;
+      lensY = e.clientY - startY;
+      rect.setAttribute('x', lensX);
+      rect.setAttribute('y', lensY);
+      cross1.setAttribute('x1', lensX + lensSize/2 - 10);
+      cross1.setAttribute('x2', lensX + lensSize/2 + 10);
+      cross1.setAttribute('y1', lensY + lensSize/2);
+      cross1.setAttribute('y2', lensY + lensSize/2);
+      cross2.setAttribute('x1', lensX + lensSize/2);
+      cross2.setAttribute('x2', lensX + lensSize/2);
+      cross2.setAttribute('y1', lensY + lensSize/2 - 10);
+      cross2.setAttribute('y2', lensY + lensSize/2 + 10);
+    });
+    document.addEventListener('mouseup', e => {
+      if (!dragging) return;
+      dragging = false;
+      analyzeArea();
+    });
+  }
+
+  // ===== АНАЛИЗ ОБЛАСТИ ПОД ЛУПОЙ =====
+  function analyzeArea() {
+    if (!originalImage) return;
+
+    // Пересчитываем CSS-координаты лупы в координаты изображения
+    const canvasRect = originalCanvas.getBoundingClientRect();
+    const scaleX = imgW / canvasRect.width;
+    const scaleY = imgH / canvasRect.height;
+
+    const x1 = Math.round((lensX - canvasRect.left) * scaleX);
+    const y1 = Math.round((lensY - canvasRect.top) * scaleY);
+    const x2 = Math.round((lensX + lensSize - canvasRect.left) * scaleX);
+    const y2 = Math.round((lensY + lensSize - canvasRect.top) * scaleY);
+
+    console.log('=== Анализ области ===');
+    console.log('CSS:', lensX, lensY, lensSize);
+    console.log('Image:', x1, y1, x2, y2);
+
+    const imageData = originalCanvas.getContext('2d').getImageData(0, 0, imgW, imgH);
+    const result = Marking.detectLines(imageData, {
+      minRunRatio: parseFloat(minRunRatioInput.value) || 0.04,
+      maxGap: 2,
+      freeEndRatio: 0.005,
+      arrowThickness: 15,
+      legLength: 10
+    });
+
+    // Фильтруем линии, которые пересекают область лупы
+    const inArea = result.lines.filter(ln => {
+      if (ln.type === 'horizontal') {
+        return ln.y1 >= y1 && ln.y1 <= y2 && ln.x2 >= x1 && ln.x1 <= x2;
+      } else {
+        return ln.x1 >= x1 && ln.x1 <= x2 && ln.y2 >= y1 && ln.y1 <= y2;
+      }
+    });
+
+    console.log('Найдено линий в области:', inArea.length);
+
+    // Рисуем первую вертикаль и первую горизонталь
+    svgOverlay.querySelectorAll('.found-line').forEach(el => el.remove());
+    const ns = 'http://www.w3.org/2000/svg';
+
+    let firstVert = inArea.find(ln => ln.type === 'vertical');
+    let firstHoriz = inArea.find(ln => ln.type === 'horizontal');
+
+    if (firstVert) {
+      console.log('Первая вертикаль:', firstVert);
+      const line = document.createElementNS(ns, 'line');
+      line.classList.add('found-line');
+      // Пересчитываем в CSS-координаты
+      const cx1 = firstVert.x1 / scaleX + canvasRect.left;
+      const cy1 = firstVert.y1 / scaleY + canvasRect.top;
+      const cx2 = firstVert.x2 / scaleX + canvasRect.left;
+      const cy2 = firstVert.y2 / scaleY + canvasRect.top;
+      line.setAttribute('x1', cx1); line.setAttribute('y1', cy1);
+      line.setAttribute('x2', cx2); line.setAttribute('y2', cy2);
+      line.setAttribute('stroke', '#00f');
+      line.setAttribute('stroke-width', '3');
+      svgOverlay.appendChild(line);
+    }
+
+    if (firstHoriz) {
+      console.log('Первая горизонталь:', firstHoriz);
+      const line = document.createElementNS(ns, 'line');
+      line.classList.add('found-line');
+      const cx1 = firstHoriz.x1 / scaleX + canvasRect.left;
+      const cy1 = firstHoriz.y1 / scaleY + canvasRect.top;
+      const cx2 = firstHoriz.x2 / scaleX + canvasRect.left;
+      const cy2 = firstHoriz.y2 / scaleY + canvasRect.top;
+      line.setAttribute('x1', cx1); line.setAttribute('y1', cy1);
+      line.setAttribute('x2', cx2); line.setAttribute('y2', cy2);
+      line.setAttribute('stroke', '#f00');
+      line.setAttribute('stroke-width', '3');
+      svgOverlay.appendChild(line);
+    }
   }
 
   linesBtn.onclick = () => {
@@ -217,7 +377,7 @@
         minRunRatio: parseFloat(minRunRatioInput.value) || 0.04,
         maxGap: 2,
         freeEndRatio: 0.005,
-        arrowThickness: 15,  // было 3, стало 15 (длина стрелки)
+        arrowThickness: 15,
         legLength: 10
       });
     } catch (err) {
@@ -252,7 +412,6 @@
         if (ends[key].leg) hasLeg = true;
       }
 
-      // Приоритет: свободный конец > ножка > стрелка > обычная
       if (hasFree) freeCount++;
       else if (hasLeg) legCount++;
       else if (hasArrow) arrowCount++;
