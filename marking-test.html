@@ -284,55 +284,101 @@
     if (!originalImage) return;
 
     const canvasRect = originalCanvas.getBoundingClientRect();
+    const wrap = wrap1; // canvasWrap панели 1
     const scaleX = imgW / canvasRect.width;
     const scaleY = imgH / canvasRect.height;
 
-    const cx = Math.round((lensX + lensSize/2 - canvasRect.left) * scaleX);
-    const cy = Math.round((lensY + lensSize/2 - canvasRect.top) * scaleY);
+    // УЧИТЫВАЕМ СКРОЛЛ канваса внутри панели
+    const scrollX = wrap.scrollLeft;
+    const scrollY = wrap.scrollTop;
+
+    const cx = Math.round((lensX + lensSize/2 - canvasRect.left + scrollX) * scaleX);
+    const cy = Math.round((lensY + lensSize/2 - canvasRect.top + scrollY) * scaleY);
 
     console.log('=== Анализ точки ===');
     console.log('CSS:', lensX + lensSize/2, lensY + lensSize/2);
-    console.log('Image:', cx, cy);
+    console.log('Scroll:', scrollX, scrollY);
+    console.log('Image:', cx, cy, '(размер:', imgW, 'x', imgH, ')');
+
+    if (cx < 0 || cx >= imgW || cy < 0 || cy >= imgH) {
+      console.log('ОШИБКА: точка вне изображения!');
+      return;
+    }
 
     const imageData = originalCanvas.getContext('2d').getImageData(0, 0, imgW, imgH);
+    const { gray, w, h } = toGrayLocal(imageData);
 
-    // Определяем направление линии в точке
-    const { gray, w, h } = Marking._toGray ? Marking._toGray(imageData) : toGrayLocal(imageData);
-    
-    // Проверяем горизонталь
-    let horizLen = 0;
-    for (let dx = 1; dx < 20; dx++) {
-      if (cx + dx < w && gray[cy * w + (cx + dx)]) horizLen++;
-      else break;
-    }
-    for (let dx = 1; dx < 20; dx++) {
-      if (cx - dx >= 0 && gray[cy * w + (cx - dx)]) horizLen++;
-      else break;
+    // Проверяем, есть ли тёмный пиксель в точке
+    const atPoint = gray[cy * w + cx];
+    console.log('Пиксель в точке:', atPoint ? 'тёмный' : 'светлый');
+
+    // Если точка не на линии — ищем ближайшую линию в радиусе 30px
+    let searchX = cx, searchY = cy;
+    let found = atPoint;
+    if (!found) {
+      const searchRadius = 30;
+      outer: for (let r = 1; r <= searchRadius; r++) {
+        for (let dy = -r; dy <= r; dy++) {
+          for (let dx = -r; dx <= r; dx++) {
+            if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue; // только контур квадрата
+            const nx = cx + dx, ny = cy + dy;
+            if (nx >= 0 && nx < w && ny >= 0 && ny < h && gray[ny * w + nx]) {
+              searchX = nx; searchY = ny; found = true;
+              break outer;
+            }
+          }
+        }
+      }
     }
 
-    // Проверяем вертикаль
-    let vertLen = 0;
-    for (let dy = 1; dy < 20; dy++) {
-      if (cy + dy < h && gray[(cy + dy) * w + cx]) vertLen++;
+    if (!found) {
+      console.log('В радиусе 30px нет ни одного тёмного пикселя — лупа в пустом месте.');
+      return;
+    }
+
+    if (searchX !== cx || searchY !== cy) {
+      console.log('Точка смещена на ближайший тёмный пиксель:', searchX, searchY);
+    }
+
+    // Определяем направление линии в найденной точке
+    let horizLen = 0, vertLen = 0;
+    for (let dx = 1; dx < 30; dx++) {
+      if (searchX + dx < w && gray[searchY * w + (searchX + dx)]) horizLen++;
       else break;
     }
-    for (let dy = 1; dy < 20; dy++) {
-      if (cy - dy >= 0 && gray[(cy - dy) * w + cx]) vertLen++;
+    for (let dx = 1; dx < 30; dx++) {
+      if (searchX - dx >= 0 && gray[searchY * w + (searchX - dx)]) horizLen++;
+      else break;
+    }
+    for (let dy = 1; dy < 30; dy++) {
+      if (searchY + dy < h && gray[(searchY + dy) * w + searchX]) vertLen++;
+      else break;
+    }
+    for (let dy = 1; dy < 30; dy++) {
+      if (searchY - dy >= 0 && gray[(searchY - dy) * w + searchX]) vertLen++;
       else break;
     }
 
     const direction = vertLen > horizLen ? 'vertical' : 'horizontal';
     console.log('Направление:', direction, '(горизонталь:', horizLen, 'вертикаль:', vertLen, ')');
 
-    const result = Marking.analyzeLineAt(imageData, cx, cy, direction, {
+    const result = Marking.analyzeLineAt(imageData, searchX, searchY, direction, {
       scanLength: 100,
       thicknessThreshold: 0.5
     });
 
     console.log('Профиль:', result.profile.length, 'точек');
+    if (result.profile.length > 0) {
+      console.log('Первые 5 точек профиля:');
+      result.profile.slice(0, 5).forEach(p => {
+        console.log('  pos=' + p.pos + ' L=' + p.thicknessLeft + ' R=' + p.thicknessRight + ' center=' + p.center.toFixed(2) + ' total=' + p.totalThickness);
+      });
+    }
     console.log('Изменения:', result.changes.length);
     result.changes.forEach((ch, i) => {
-      console.log(`  ${i}: pos=${ch.pos}, type=${ch.type}, before=${JSON.stringify(ch.thicknessBefore)}, after=${JSON.stringify(ch.thicknessAfter)}`);
+      console.log('  ' + i + ': pos=' + ch.pos + ' type=' + ch.type +
+        ' before=L' + ch.thicknessBefore.left + 'R' + ch.thicknessBefore.right +
+        ' after=' + (ch.thicknessAfter ? 'L' + ch.thicknessAfter.left + 'R' + ch.thicknessAfter.right : 'null'));
     });
 
     // Рисуем в панели 3
@@ -346,24 +392,33 @@
     ctx.strokeStyle = '#00f';
     ctx.lineWidth = 2;
     ctx.globalAlpha = 0.6;
+    const halfLen = 50;
     if (direction === 'horizontal') {
       ctx.beginPath();
-      ctx.moveTo(Math.max(0, cx - 50), cy);
-      ctx.lineTo(Math.min(imgW, cx + 50), cy);
+      ctx.moveTo(Math.max(0, searchX - halfLen), searchY);
+      ctx.lineTo(Math.min(imgW, searchX + halfLen), searchY);
       ctx.stroke();
     } else {
       ctx.beginPath();
-      ctx.moveTo(cx, Math.max(0, cy - 50));
-      ctx.lineTo(cx, Math.min(imgH, cy + 50));
+      ctx.moveTo(searchX, Math.max(0, searchY - halfLen));
+      ctx.lineTo(searchX, Math.min(imgH, searchY + halfLen));
       ctx.stroke();
     }
     ctx.globalAlpha = 1.0;
 
-    // Рисуем маркеры изменений
+    // Маркер точки анализа
+    ctx.fillStyle = '#ff0';
+    ctx.beginPath();
+    ctx.arc(searchX, searchY, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Маркеры изменений
     result.changes.forEach(ch => {
-      const px = direction === 'horizontal' ? cx + ch.pos : cx;
-      const py = direction === 'horizontal' ? cy : cy + ch.pos;
-      
+      const px = direction === 'horizontal' ? searchX + ch.pos : searchX;
+      const py = direction === 'horizontal' ? searchY : searchY + ch.pos;
       ctx.fillStyle = ch.type === 'break' ? '#f00' :
                       ch.type === 'intersection' ? '#ff0' :
                       ch.type === 'arrow' ? '#0f0' : '#f0f';
@@ -373,8 +428,9 @@
     });
 
     linesStatsTip.textContent =
-      'Точка: (' + cx + ',' + cy + ')\n' +
-      'Направление: ' + direction + '\n' +
+      'Точка: (' + searchX + ',' + searchY + ')' +
+      (cx !== searchX || cy !== searchY ? ' (смещено с ' + cx + ',' + cy + ')' : '') + '\n' +
+      'Направление: ' + direction + ' (H:' + horizLen + ' V:' + vertLen + ')\n' +
       'Профиль: ' + result.profile.length + ' точек\n' +
       'Изменения: ' + result.changes.length;
   }
