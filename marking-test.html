@@ -121,13 +121,28 @@
     font-size: 11px;
   }
   .reportBox .copyBtn:hover { background: #1b5e20; }
+
+  /* Tooltip для SVG */
+  .svg-tooltip {
+    position: absolute;
+    background: rgba(0,0,0,0.85);
+    color: #fff;
+    padding: 4px 8px;
+    border-radius: 3px;
+    font-size: 11px;
+    font-family: monospace;
+    pointer-events: none;
+    z-index: 100;
+    white-space: nowrap;
+    display: none;
+  }
 </style>
 </head>
 <body>
 
 <div class="header">
   <h1>Тест удаления разметки</h1>
-  <span class="ver" id="versionDisplay">v0.5.3 (24.12.2026 15:12)</span>
+  <span class="ver" id="versionDisplay">v0.6 (24.12.2026 16:48)</span>
   <div class="upload-box" id="dropZone">Загрузить чертёж</div>
   <input type="file" id="fileInput" accept="image/*" style="display:none">
   <button id="linesBtn" disabled>Найти прямые</button>
@@ -156,7 +171,7 @@
     </div>
     <div class="canvasWrap" data-sync="orig" id="wrap1">
       <canvas id="originalCanvas"></canvas>
-      <svg class="svgOverlay" id="svgOverlay"></svg>
+      <svg class="svgOverlay" id="svgOverlay1"></svg>
     </div>
   </div>
 
@@ -166,7 +181,7 @@
       <div class="win-btns"><button class="win-btn maximize" title="Развернуть">⛶</button></div>
     </div>
     <div class="reportBox">
-      <textarea id="reportTextarea" readonly placeholder="Перетащи лупу на линию и отпусти — здесь появится отчёт..."></textarea>
+      <textarea id="reportTextarea" readonly placeholder="Перетащи жёлтую лупу на линию и отпусти — здесь появится отчёт..."></textarea>
       <button class="copyBtn" id="copyReportBtn">Копировать отчёт</button>
     </div>
   </div>
@@ -176,49 +191,60 @@
       <span class="title">3. Найденные прямые</span>
       <div class="win-btns"><button class="win-btn maximize" title="Развернуть">⛶</button></div>
     </div>
-    <div class="canvasWrap" data-sync="lines">
+    <div class="canvasWrap" data-sync="lines" id="wrap3">
       <canvas id="linesCanvas"></canvas>
+      <svg class="svgOverlay" id="svgOverlay3"></svg>
       <div class="stats-tip" id="linesStatsTip"></div>
     </div>
   </div>
 
   <div class="panel" id="panel4">
     <div class="panel-header">
-      <span class="title">4. Удалённые пиксели</span>
+      <span class="title">4. Трассировка линии</span>
       <div class="win-btns"><button class="win-btn maximize" title="Развернуть">⛶</button></div>
     </div>
-    <div class="canvasWrap" data-sync="rem"><canvas id="removedCanvas"></canvas></div>
+    <div class="canvasWrap" id="wrap4">
+      <canvas id="tracingCanvas"></canvas>
+      <svg class="svgOverlay" id="svgOverlay4"></svg>
+    </div>
   </div>
 </div>
+
+<div class="svg-tooltip" id="svgTooltip"></div>
 
 <script src="lib/marking/marking.js"></script>
 <script>
   let originalImage = null;
   let imgW = 0, imgH = 0;
-  let lensX = 50, lensY = 50;
+  let lensX = 50, lensY = 50; // жёлтая лупа в окне 1
   const lensSize = 32;
+  let greenLensX = 50, greenLensY = 50; // зелёная лупа в окне 3
+  const greenLensSize = 32;
+  let lastAnalysisResult = null; // результат последнего анализа
 
   const dropZone = document.getElementById('dropZone');
   const fileInput = document.getElementById('fileInput');
   const linesBtn = document.getElementById('linesBtn');
   const processBtn = document.getElementById('processBtn');
   const originalCanvas = document.getElementById('originalCanvas');
-  const resultCanvas = document.getElementById('resultCanvas');
   const removedCanvas = document.getElementById('removedCanvas');
   const linesCanvas = document.getElementById('linesCanvas');
+  const tracingCanvas = document.getElementById('tracingCanvas');
   const linesStatsTip = document.getElementById('linesStatsTip');
   const zoomSel = document.getElementById('zoomSel');
   const minRunRatioInput = document.getElementById('minRunRatio');
   const fsBtn = document.getElementById('fsBtn');
   const overlay = document.getElementById('overlay');
-  const svgOverlay = document.getElementById('svgOverlay');
+  const svgOverlay1 = document.getElementById('svgOverlay1');
+  const svgOverlay3 = document.getElementById('svgOverlay3');
+  const svgOverlay4 = document.getElementById('svgOverlay4');
   const reportTextarea = document.getElementById('reportTextarea');
   const copyReportBtn = document.getElementById('copyReportBtn');
   const versionDisplay = document.getElementById('versionDisplay');
+  const svgTooltip = document.getElementById('svgTooltip');
 
-  // Показываем версию marking.js
   if (typeof Marking !== 'undefined' && Marking.VERSION) {
-    versionDisplay.textContent = 'marking.js ' + Marking.VERSION + ' | HTML v0.5.3 (24.12.2026 15:32)';
+    versionDisplay.textContent = 'marking.js ' + Marking.VERSION + ' | HTML v0.6 (24.12.2026 16:48)';
   }
 
   dropZone.onclick = () => fileInput.click();
@@ -239,22 +265,23 @@
       img.onload = () => {
         originalImage = img;
         imgW = img.width; imgH = img.height;
-        [originalCanvas, removedCanvas, linesCanvas].forEach(c => {
+        [originalCanvas, removedCanvas, linesCanvas, tracingCanvas].forEach(c => {
           c.width = imgW; c.height = imgH;
         });
         originalCanvas.getContext('2d').drawImage(img, 0, 0);
         processBtn.disabled = false;
         linesBtn.disabled = false;
         dropZone.textContent = file.name + ' (' + imgW + '×' + imgH + ')';
-        setTimeout(() => { applyZoom(); syncScroll(); createLens(); }, 100);
+        setTimeout(() => { applyZoom(); syncScroll(); createLens(); createGreenLens(); }, 100);
       };
       img.src = e.target.result;
     };
     reader.readAsDataURL(file);
   }
 
+  // ===== ЖЁЛТАЯ ЛУПА (окно 1) =====
   function createLens() {
-    svgOverlay.innerHTML = '';
+    svgOverlay1.innerHTML = '';
     const ns = 'http://www.w3.org/2000/svg';
 
     const lensGroup = document.createElementNS(ns, 'g');
@@ -284,7 +311,7 @@
     cross2.setAttribute('stroke', '#ff0'); cross2.setAttribute('stroke-width', '1');
     lensGroup.appendChild(cross2);
 
-    svgOverlay.appendChild(lensGroup);
+    svgOverlay1.appendChild(lensGroup);
 
     let dragging = false, startX, startY;
     lensGroup.addEventListener('mousedown', e => {
@@ -315,6 +342,195 @@
     });
   }
 
+  // ===== ЗЕЛЁНАЯ ЛУПА (окно 3) =====
+  function createGreenLens() {
+    svgOverlay3.innerHTML = '';
+    const ns = 'http://www.w3.org/2000/svg';
+
+    const lensGroup = document.createElementNS(ns, 'g');
+    lensGroup.classList.add('lens');
+
+    const rect = document.createElementNS(ns, 'rect');
+    rect.setAttribute('x', greenLensX);
+    rect.setAttribute('y', greenLensY);
+    rect.setAttribute('width', greenLensSize);
+    rect.setAttribute('height', greenLensSize);
+    rect.setAttribute('fill', 'rgba(0, 255, 0, 0.3)');
+    rect.setAttribute('stroke', '#0f0');
+    rect.setAttribute('stroke-width', '1.5');
+    lensGroup.appendChild(rect);
+
+    const cx = greenLensX + greenLensSize / 2;
+    const cy = greenLensY + greenLensSize / 2;
+    const cross1 = document.createElementNS(ns, 'line');
+    cross1.setAttribute('x1', cx - 6); cross1.setAttribute('y1', cy);
+    cross1.setAttribute('x2', cx + 6); cross1.setAttribute('y2', cy);
+    cross1.setAttribute('stroke', '#0f0'); cross1.setAttribute('stroke-width', '1');
+    lensGroup.appendChild(cross1);
+
+    const cross2 = document.createElementNS(ns, 'line');
+    cross2.setAttribute('x1', cx); cross2.setAttribute('y1', cy - 6);
+    cross2.setAttribute('x2', cx); cross2.setAttribute('y2', cy + 6);
+    cross2.setAttribute('stroke', '#0f0'); cross2.setAttribute('stroke-width', '1');
+    lensGroup.appendChild(cross2);
+
+    svgOverlay3.appendChild(lensGroup);
+
+    let dragging = false, startX, startY;
+    lensGroup.addEventListener('mousedown', e => {
+      dragging = true;
+      startX = e.clientX - greenLensX;
+      startY = e.clientY - greenLensY;
+      e.preventDefault();
+    });
+    document.addEventListener('mousemove', e => {
+      if (!dragging) return;
+      greenLensX = e.clientX - startX;
+      greenLensY = e.clientY - startY;
+      rect.setAttribute('x', greenLensX);
+      rect.setAttribute('y', greenLensY);
+      cross1.setAttribute('x1', greenLensX + greenLensSize/2 - 6);
+      cross1.setAttribute('x2', greenLensX + greenLensSize/2 + 6);
+      cross1.setAttribute('y1', greenLensY + greenLensSize/2);
+      cross1.setAttribute('y2', greenLensY + greenLensSize/2);
+      cross2.setAttribute('x1', greenLensX + greenLensSize/2);
+      cross2.setAttribute('x2', greenLensX + greenLensSize/2);
+      cross2.setAttribute('y1', greenLensY + greenLensSize/2 - 6);
+      cross2.setAttribute('y2', greenLensY + greenLensSize/2 + 6);
+    });
+    document.addEventListener('mouseup', e => {
+      if (!dragging) return;
+      dragging = false;
+      drawTracing();
+    });
+  }
+
+  // ===== ТРАССИРОВКА (окно 4) =====
+  function drawTracing() {
+    if (!originalImage) return;
+
+    const ctx = tracingCanvas.getContext('2d');
+    ctx.clearRect(0, 0, imgW, imgH);
+
+    // Координаты зелёной лупы в CSS
+    const lensCX = greenLensX + greenLensSize / 2;
+    const lensCY = greenLensY + greenLensSize / 2;
+
+    const canvasCSSWidth = linesCanvas.clientWidth;
+    const canvasCSSHeight = linesCanvas.clientHeight;
+
+    const scaleX = imgW / canvasCSSWidth;
+    const scaleY = imgH / canvasCSSHeight;
+
+    // Область под лупой в координатах изображения
+    const areaX = Math.round((greenLensX - canvasCSSWidth/2 + greenLensSize/2) * scaleX);
+    const areaY = Math.round((greenLensY - canvasCSSHeight/2 + greenLensSize/2) * scaleY);
+    const areaW = Math.round(greenLensSize * scaleX);
+    const areaH = Math.round(greenLensSize * scaleY);
+
+    // Ограничиваем границами изображения
+    const clampedX = Math.max(0, areaX);
+    const clampedY = Math.max(0, areaY);
+    const clampedW = Math.min(areaW, imgW - clampedX);
+    const clampedH = Math.min(areaH, imgH - clampedY);
+
+    if (clampedW <= 0 || clampedH <= 0) return;
+
+    // Получаем пиксели области
+    const imageData = originalCanvas.getContext('2d').getImageData(clampedX, clampedY, clampedW, clampedH);
+    const pixels = imageData.data;
+
+    // Масштаб для отображения в окне 4
+    const wrap4 = document.getElementById('wrap4');
+    const wrapW = wrap4.clientWidth;
+    const wrapH = wrap4.clientHeight;
+    const displayScale = Math.min(wrapW / clampedW, wrapH / clampedH, 20); // максимум 20x
+
+    const displayW = Math.round(clampedW * displayScale);
+    const displayH = Math.round(clampedH * displayScale);
+
+    tracingCanvas.width = displayW;
+    tracingCanvas.height = displayH;
+
+    // Рисуем пиксели как квадратики
+    const pixelSize = displayScale;
+    for (let y = 0; y < clampedH; y++) {
+      for (let x = 0; x < clampedW; x++) {
+        const idx = (y * clampedW + x) * 4;
+        const r = pixels[idx], g = pixels[idx+1], b = pixels[idx+2];
+        const brightness = (r * 0.299 + g * 0.587 + b * 0.114);
+        const isDark = brightness < 160;
+
+        ctx.fillStyle = isDark ? '#000' : '#fff';
+        ctx.fillRect(x * pixelSize, y * pixelSize, pixelSize, pixelSize);
+      }
+    }
+
+    // Рисуем сетку (как в тетради в клетку)
+    ctx.strokeStyle = 'rgba(200, 200, 255, 0.3)';
+    ctx.lineWidth = 0.5;
+    for (let x = 0; x <= clampedW; x++) {
+      ctx.beginPath();
+      ctx.moveTo(x * pixelSize, 0);
+      ctx.lineTo(x * pixelSize, displayH);
+      ctx.stroke();
+    }
+    for (let y = 0; y <= clampedH; y++) {
+      ctx.beginPath();
+      ctx.moveTo(0, y * pixelSize);
+      ctx.lineTo(displayW, y * pixelSize);
+      ctx.stroke();
+    }
+
+    // Рисуем точки изменений из отчёта (если есть)
+    if (lastAnalysisResult) {
+      const { changes, direction, searchX, searchY } = lastAnalysisResult;
+      
+      changes.forEach((ch, i) => {
+        // Координаты точки в изображении
+        const px = direction === 'horizontal' ? searchX + ch.pos : searchX;
+        const py = direction === 'horizontal' ? searchY : searchY + ch.pos;
+
+        // Проверяем, попадает ли точка в область лупы
+        if (px >= clampedX && px < clampedX + clampedW && py >= clampedY && py < clampedY + clampedH) {
+          const localX = (px - clampedX) * pixelSize;
+          const localY = (py - clampedY) * pixelSize;
+          const rectSize = pixelSize * 2; // прямоугольник 2x2 пикселя
+
+          ctx.fillStyle = 'rgba(255, 0, 0, 0.4)';
+          ctx.fillRect(localX - rectSize/2, localY - rectSize/2, rectSize, rectSize);
+          ctx.strokeStyle = 'rgba(255, 0, 0, 0.8)';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(localX - rectSize/2, localY - rectSize/2, rectSize, rectSize);
+
+          // Добавляем tooltip через SVG
+          const svgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+          svgRect.setAttribute('x', localX - rectSize/2);
+          svgRect.setAttribute('y', localY - rectSize/2);
+          svgRect.setAttribute('width', rectSize);
+          svgRect.setAttribute('height', rectSize);
+          svgRect.setAttribute('fill', 'transparent');
+          svgRect.setAttribute('data-tooltip', (i+1) + '. pos=' + ch.pos + ' — ' + interpretChange(ch));
+          svgRect.style.cursor = 'pointer';
+          svgRect.addEventListener('mouseenter', e => showTooltip(e, svgRect.getAttribute('data-tooltip')));
+          svgRect.addEventListener('mouseleave', hideTooltip);
+          svgOverlay4.appendChild(svgRect);
+        }
+      });
+    }
+  }
+
+  function showTooltip(e, text) {
+    svgTooltip.textContent = text;
+    svgTooltip.style.display = 'block';
+    svgTooltip.style.left = (e.pageX + 10) + 'px';
+    svgTooltip.style.top = (e.pageY + 10) + 'px';
+  }
+
+  function hideTooltip() {
+    svgTooltip.style.display = 'none';
+  }
+
   // ===== ИНТЕРПРЕТАЦИЯ ИЗМЕНЕНИЙ =====
   function interpretChange(ch) {
     const before = ch.thicknessBefore;
@@ -341,7 +557,7 @@
     }
     if (ch.type === 'leg') {
       const side = dLeft > dRight ? 'слева' : 'справа';
-      return 'НОЖКА ' + side + ' (толщина ' + before + '→' + after + ')';
+      return 'ПРИМЫКАНИЕ ЛИНИИ ' + side.toUpperCase() + ' (толщина ' + before + '→' + after + ')';
     }
     if (ch.type === 'thickness_change') {
       if (after > before * 1.5) return 'УТОЛЩЕНИЕ линии (' + before + '→' + after + ')';
@@ -371,7 +587,6 @@
 
     const atPoint = gray[cy * w + cx];
 
-    // Если точка не на линии — ищем ближайшую
     let searchX = cx, searchY = cy;
     let found = atPoint;
     if (!found) {
@@ -395,7 +610,6 @@
       return;
     }
 
-    // Определяем направление
     let horizLen = 0, vertLen = 0;
     for (let dx = 1; dx < 30; dx++) {
       if (searchX + dx < w && gray[searchY * w + (searchX + dx)]) horizLen++;
@@ -420,14 +634,15 @@
       thicknessThreshold: 0.3
     });
 
-    // Генерируем отчёт
+    lastAnalysisResult = { changes: result.changes, direction, searchX, searchY };
+
     let report = '=== ОТЧЁТ АНАЛИЗА ЛИНИИ ===\n\n';
     report += 'Точка анализа: (' + searchX + ', ' + searchY + ')\n';
     if (cx !== searchX || cy !== searchY) {
       report += '(смещено с (' + cx + ', ' + cy + ') на ближайший тёмный пиксель)\n';
     }
     report += 'Направление: ' + (direction === 'horizontal' ? 'горизонтальное' : 'вертикальное') + '\n';
-    report += 'Длина линии в этом направлении: H=' + horizLen + ' V=' + vertLen + '\n\n';
+    report += '(обрыв через ' + horizLen + 'px по горизонтали, ' + vertLen + 'px по вертикали)\n\n';
 
     report += 'Профиль толщины: ' + result.profile.length + ' точек\n';
     if (result.profile.length > 0) {
@@ -450,7 +665,7 @@
 
     reportTextarea.value = report;
 
-    // Рисуем в панели 3
+    // Рисуем в окне 3
     const ctx = linesCanvas.getContext('2d');
     ctx.clearRect(0, 0, imgW, imgH);
     ctx.globalAlpha = 0.3;
@@ -501,6 +716,9 @@
       'Направление: ' + direction + '\n' +
       'Профиль: ' + result.profile.length + ' точек\n' +
       'Изменения: ' + result.changes.length;
+
+    // Обновляем трассировку
+    drawTracing();
   }
 
   function toGrayLocal(imageData) {
@@ -515,7 +733,6 @@
     return { gray, w, h };
   }
 
-  // Кнопка копирования отчёта
   copyReportBtn.onclick = () => {
     const text = reportTextarea.value;
     if (!text) {
@@ -611,7 +828,7 @@
 
   function applyZoom() {
     const v = zoomSel.value;
-    const canvases = [originalCanvas, removedCanvas, linesCanvas];
+    const canvases = [originalCanvas, removedCanvas, linesCanvas, tracingCanvas];
     canvases.forEach(canvas => {
       const wrap = canvas.parentElement;
       const wrapW = wrap.clientWidth;
