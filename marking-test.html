@@ -99,7 +99,7 @@
 
 <div class="header">
   <h1>Тест удаления разметки</h1>
-  <span class="ver">v0.5 (24.12.2026 13:18)</span>
+  <span class="ver">v0.5 (24.12.2026 13:38)</span>
   <div class="upload-box" id="dropZone">Загрузить чертёж</div>
   <input type="file" id="fileInput" accept="image/*" style="display:none">
   <button id="linesBtn" disabled>Найти прямые</button>
@@ -283,21 +283,18 @@
   function analyzeArea() {
     if (!originalImage) return;
 
-    // Координаты центра лупы в CSS-пикселях SVG (относительно canvasWrap)
     const lensCX = lensX + lensSize / 2;
     const lensCY = lensY + lensSize / 2;
 
     console.log('=== Анализ точки ===');
     console.log('Лупа (CSS SVG):', lensCX, lensCY);
 
-    // Canvas имеет атрибуты width/height = imgW/imgH, но CSS-размеры другие
     const canvasCSSWidth = originalCanvas.clientWidth;
     const canvasCSSHeight = originalCanvas.clientHeight;
 
     console.log('Canvas CSS:', canvasCSSWidth, 'x', canvasCSSHeight);
     console.log('Canvas атрибуты:', imgW, 'x', imgH);
 
-    // Пересчёт: CSS-пиксели SVG → координаты изображения
     const scaleX = imgW / canvasCSSWidth;
     const scaleY = imgH / canvasCSSHeight;
 
@@ -368,20 +365,24 @@
     console.log('Направление:', direction, '(H:', horizLen, 'V:', vertLen, ')');
 
     const result = Marking.analyzeLineAt(imageData, searchX, searchY, direction, {
-      scanLength: 100,
-      thicknessThreshold: 0.5
+      thicknessThreshold: 0.3
     });
 
     console.log('Профиль:', result.profile.length, 'точек');
     if (result.profile.length > 0) {
-      console.log('Первые 5 точек:');
-      result.profile.slice(0, 5).forEach(p => {
-        console.log('  pos=' + p.pos + ' L=' + p.thicknessLeft + ' R=' + p.thicknessRight + ' center=' + p.center.toFixed(2));
+      console.log('Первые 10 точек:');
+      result.profile.slice(0, 10).forEach(p => {
+        console.log('  pos=' + p.pos + ' L=' + p.thicknessLeft + ' R=' + p.thicknessRight + ' total=' + p.thickness + ' center=' + p.center);
+      });
+      console.log('Последние 5 точек:');
+      result.profile.slice(-5).forEach(p => {
+        console.log('  pos=' + p.pos + ' L=' + p.thicknessLeft + ' R=' + p.thicknessRight + ' total=' + p.thickness);
       });
     }
     console.log('Изменения:', result.changes.length);
     result.changes.forEach((ch, i) => {
-      console.log('  ' + i + ': pos=' + ch.pos + ' type=' + ch.type);
+      console.log('  ' + i + ': pos=' + ch.pos + ' type=' + ch.type +
+        ' before=' + ch.thicknessBefore + ' after=' + ch.thicknessAfter);
     });
 
     // Рисуем в панели 3
@@ -391,23 +392,24 @@
     ctx.drawImage(originalImage, 0, 0);
     ctx.globalAlpha = 1.0;
 
+    // Рисуем всю анализируемую линию (до конца канваса)
     ctx.strokeStyle = '#00f';
     ctx.lineWidth = 2;
     ctx.globalAlpha = 0.6;
-    const halfLen = 50;
     if (direction === 'horizontal') {
       ctx.beginPath();
-      ctx.moveTo(Math.max(0, searchX - halfLen), searchY);
-      ctx.lineTo(Math.min(imgW, searchX + halfLen), searchY);
+      ctx.moveTo(searchX, searchY);
+      ctx.lineTo(imgW, searchY);
       ctx.stroke();
     } else {
       ctx.beginPath();
-      ctx.moveTo(searchX, Math.max(0, searchY - halfLen));
-      ctx.lineTo(searchX, Math.min(imgH, searchY + halfLen));
+      ctx.moveTo(searchX, searchY);
+      ctx.lineTo(searchX, imgH);
       ctx.stroke();
     }
     ctx.globalAlpha = 1.0;
 
+    // Маркер точки анализа
     ctx.fillStyle = '#ff0';
     ctx.beginPath();
     ctx.arc(searchX, searchY, 5, 0, Math.PI * 2);
@@ -416,15 +418,20 @@
     ctx.lineWidth = 1;
     ctx.stroke();
 
+    // Маркеры изменений
     result.changes.forEach(ch => {
       const px = direction === 'horizontal' ? searchX + ch.pos : searchX;
       const py = direction === 'horizontal' ? searchY : searchY + ch.pos;
       ctx.fillStyle = ch.type === 'break' ? '#f00' :
                       ch.type === 'intersection' ? '#ff0' :
-                      ch.type === 'arrow' ? '#0f0' : '#f0f';
+                      ch.type === 'arrow' ? '#0f0' :
+                      ch.type === 'leg' ? '#f0f' : '#0ff';
       ctx.beginPath();
-      ctx.arc(px, py, 4, 0, Math.PI * 2);
+      ctx.arc(px, py, 6, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = 1;
+      ctx.stroke();
     });
 
     linesStatsTip.textContent =
@@ -432,7 +439,8 @@
       (cx !== searchX || cy !== searchY ? ' (смещено)' : '') + '\n' +
       'Направление: ' + direction + ' (H:' + horizLen + ' V:' + vertLen + ')\n' +
       'Профиль: ' + result.profile.length + ' точек\n' +
-      'Изменения: ' + result.changes.length;
+      'Изменения: ' + result.changes.length +
+      (result.changes.length > 0 ? '\n' + result.changes.map((c, i) => i + ':' + c.type).join(', ') : '');
   }
 
   function toGrayLocal(imageData) {
