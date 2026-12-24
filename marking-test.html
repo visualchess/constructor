@@ -127,7 +127,7 @@
 
 <div class="header">
   <h1>Тест удаления разметки</h1>
-  <span class="ver" id="versionDisplay">v0.5.2 (24.12.2026 15:12)</span>
+  <span class="ver" id="versionDisplay">v0.5.3 (24.12.2026 15:12)</span>
   <div class="upload-box" id="dropZone">Загрузить чертёж</div>
   <input type="file" id="fileInput" accept="image/*" style="display:none">
   <button id="linesBtn" disabled>Найти прямые</button>
@@ -239,7 +239,7 @@
       img.onload = () => {
         originalImage = img;
         imgW = img.width; imgH = img.height;
-        [originalCanvas, resultCanvas, removedCanvas, linesCanvas].forEach(c => {
+        [originalCanvas, removedCanvas, linesCanvas].forEach(c => {
           c.width = imgW; c.height = imgH;
         });
         originalCanvas.getContext('2d').drawImage(img, 0, 0);
@@ -591,8 +591,6 @@
       return;
     }
 
-    resultCanvas.getContext('2d').putImageData(new ImageData(result.clean, imgW, imgH), 0, 0);
-
     const remCtx = removedCanvas.getContext('2d');
     const remImg = remCtx.createImageData(imgW, imgH);
     for (let i = 0; i < result.removed.length; i++) {
@@ -613,7 +611,7 @@
 
   function applyZoom() {
     const v = zoomSel.value;
-    const canvases = [originalCanvas, resultCanvas, removedCanvas, linesCanvas];
+    const canvases = [originalCanvas, removedCanvas, linesCanvas];
     canvases.forEach(canvas => {
       const wrap = canvas.parentElement;
       const wrapW = wrap.clientWidth;
