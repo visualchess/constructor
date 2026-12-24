@@ -99,7 +99,7 @@
 
 <div class="header">
   <h1>Тест удаления разметки</h1>
-  <span class="ver">v0.5 (24.12.2026 12:56)</span>
+  <span class="ver">v0.5 (24.12.2026 13:18)</span>
   <div class="upload-box" id="dropZone">Загрузить чертёж</div>
   <input type="file" id="fileInput" accept="image/*" style="display:none">
   <button id="linesBtn" disabled>Найти прямые</button>
@@ -283,22 +283,28 @@
   function analyzeArea() {
     if (!originalImage) return;
 
-    const canvasRect = originalCanvas.getBoundingClientRect();
-    const wrap = wrap1; // canvasWrap панели 1
-    const scaleX = imgW / canvasRect.width;
-    const scaleY = imgH / canvasRect.height;
-
-    // УЧИТЫВАЕМ СКРОЛЛ канваса внутри панели
-    const scrollX = wrap.scrollLeft;
-    const scrollY = wrap.scrollTop;
-
-    const cx = Math.round((lensX + lensSize/2 - canvasRect.left + scrollX) * scaleX);
-    const cy = Math.round((lensY + lensSize/2 - canvasRect.top + scrollY) * scaleY);
+    // Координаты центра лупы в CSS-пикселях SVG (относительно canvasWrap)
+    const lensCX = lensX + lensSize / 2;
+    const lensCY = lensY + lensSize / 2;
 
     console.log('=== Анализ точки ===');
-    console.log('CSS:', lensX + lensSize/2, lensY + lensSize/2);
-    console.log('Scroll:', scrollX, scrollY);
-    console.log('Image:', cx, cy, '(размер:', imgW, 'x', imgH, ')');
+    console.log('Лупа (CSS SVG):', lensCX, lensCY);
+
+    // Canvas имеет атрибуты width/height = imgW/imgH, но CSS-размеры другие
+    const canvasCSSWidth = originalCanvas.clientWidth;
+    const canvasCSSHeight = originalCanvas.clientHeight;
+
+    console.log('Canvas CSS:', canvasCSSWidth, 'x', canvasCSSHeight);
+    console.log('Canvas атрибуты:', imgW, 'x', imgH);
+
+    // Пересчёт: CSS-пиксели SVG → координаты изображения
+    const scaleX = imgW / canvasCSSWidth;
+    const scaleY = imgH / canvasCSSHeight;
+
+    const cx = Math.round(lensCX * scaleX);
+    const cy = Math.round(lensCY * scaleY);
+
+    console.log('Image:', cx, cy);
 
     if (cx < 0 || cx >= imgW || cy < 0 || cy >= imgH) {
       console.log('ОШИБКА: точка вне изображения!');
@@ -308,11 +314,10 @@
     const imageData = originalCanvas.getContext('2d').getImageData(0, 0, imgW, imgH);
     const { gray, w, h } = toGrayLocal(imageData);
 
-    // Проверяем, есть ли тёмный пиксель в точке
     const atPoint = gray[cy * w + cx];
     console.log('Пиксель в точке:', atPoint ? 'тёмный' : 'светлый');
 
-    // Если точка не на линии — ищем ближайшую линию в радиусе 30px
+    // Если точка не на линии — ищем ближайшую
     let searchX = cx, searchY = cy;
     let found = atPoint;
     if (!found) {
@@ -320,7 +325,7 @@
       outer: for (let r = 1; r <= searchRadius; r++) {
         for (let dy = -r; dy <= r; dy++) {
           for (let dx = -r; dx <= r; dx++) {
-            if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue; // только контур квадрата
+            if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
             const nx = cx + dx, ny = cy + dy;
             if (nx >= 0 && nx < w && ny >= 0 && ny < h && gray[ny * w + nx]) {
               searchX = nx; searchY = ny; found = true;
@@ -332,15 +337,15 @@
     }
 
     if (!found) {
-      console.log('В радиусе 30px нет ни одного тёмного пикселя — лупа в пустом месте.');
+      console.log('В радиусе 30px нет тёмных пикселей — лупа в пустом месте.');
       return;
     }
 
     if (searchX !== cx || searchY !== cy) {
-      console.log('Точка смещена на ближайший тёмный пиксель:', searchX, searchY);
+      console.log('Смещено на ближайший тёмный пиксель:', searchX, searchY);
     }
 
-    // Определяем направление линии в найденной точке
+    // Определяем направление
     let horizLen = 0, vertLen = 0;
     for (let dx = 1; dx < 30; dx++) {
       if (searchX + dx < w && gray[searchY * w + (searchX + dx)]) horizLen++;
@@ -360,7 +365,7 @@
     }
 
     const direction = vertLen > horizLen ? 'vertical' : 'horizontal';
-    console.log('Направление:', direction, '(горизонталь:', horizLen, 'вертикаль:', vertLen, ')');
+    console.log('Направление:', direction, '(H:', horizLen, 'V:', vertLen, ')');
 
     const result = Marking.analyzeLineAt(imageData, searchX, searchY, direction, {
       scanLength: 100,
@@ -369,16 +374,14 @@
 
     console.log('Профиль:', result.profile.length, 'точек');
     if (result.profile.length > 0) {
-      console.log('Первые 5 точек профиля:');
+      console.log('Первые 5 точек:');
       result.profile.slice(0, 5).forEach(p => {
-        console.log('  pos=' + p.pos + ' L=' + p.thicknessLeft + ' R=' + p.thicknessRight + ' center=' + p.center.toFixed(2) + ' total=' + p.totalThickness);
+        console.log('  pos=' + p.pos + ' L=' + p.thicknessLeft + ' R=' + p.thicknessRight + ' center=' + p.center.toFixed(2));
       });
     }
     console.log('Изменения:', result.changes.length);
     result.changes.forEach((ch, i) => {
-      console.log('  ' + i + ': pos=' + ch.pos + ' type=' + ch.type +
-        ' before=L' + ch.thicknessBefore.left + 'R' + ch.thicknessBefore.right +
-        ' after=' + (ch.thicknessAfter ? 'L' + ch.thicknessAfter.left + 'R' + ch.thicknessAfter.right : 'null'));
+      console.log('  ' + i + ': pos=' + ch.pos + ' type=' + ch.type);
     });
 
     // Рисуем в панели 3
@@ -388,7 +391,6 @@
     ctx.drawImage(originalImage, 0, 0);
     ctx.globalAlpha = 1.0;
 
-    // Рисуем анализируемую линию
     ctx.strokeStyle = '#00f';
     ctx.lineWidth = 2;
     ctx.globalAlpha = 0.6;
@@ -406,7 +408,6 @@
     }
     ctx.globalAlpha = 1.0;
 
-    // Маркер точки анализа
     ctx.fillStyle = '#ff0';
     ctx.beginPath();
     ctx.arc(searchX, searchY, 5, 0, Math.PI * 2);
@@ -415,7 +416,6 @@
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    // Маркеры изменений
     result.changes.forEach(ch => {
       const px = direction === 'horizontal' ? searchX + ch.pos : searchX;
       const py = direction === 'horizontal' ? searchY : searchY + ch.pos;
@@ -429,7 +429,7 @@
 
     linesStatsTip.textContent =
       'Точка: (' + searchX + ',' + searchY + ')' +
-      (cx !== searchX || cy !== searchY ? ' (смещено с ' + cx + ',' + cy + ')' : '') + '\n' +
+      (cx !== searchX || cy !== searchY ? ' (смещено)' : '') + '\n' +
       'Направление: ' + direction + ' (H:' + horizLen + ' V:' + vertLen + ')\n' +
       'Профиль: ' + result.profile.length + ' точек\n' +
       'Изменения: ' + result.changes.length;
