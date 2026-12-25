@@ -135,7 +135,7 @@
 
 <div class="header">
   <h1>Тест удаления разметки</h1>
-  <span class="ver" id="versionDisplay">HTML v0.6.1 (25.12.2026 11:00)</span>
+  <span class="ver" id="versionDisplay">HTML v0.6.2 (25.12.2026 12:00)</span>
   <div class="upload-box" id="dropZone">Загрузить чертёж</div>
   <input type="file" id="fileInput" accept="image/*" style="display:none">
   <button id="linesBtn" disabled>Найти прямые</button>
@@ -176,7 +176,7 @@
     <div class="reportWrap" id="reportWrap">
       <div class="report-line sub">Перетащи жёлтую лупу на линию и отпусти — здесь появится отчёт.
 Зелёная лупа в окне 3 задаёт область увеличения в окне 4.
-Наведи мышь на красную точку в окне 4 — подсветится строка отчёта.</div>
+Клик по строке отчёта → зелёная лупа переместится к точке изменения.</div>
     </div>
     <div class="copyRow"><button id="copyReportBtn">Копировать отчёт</button></div>
   </div>
@@ -215,9 +215,10 @@
   const lensSize = 32;
   let greenLensX = 50, greenLensY = 50;
   const greenLensW = 32;
-  let greenLensH = 32; // пересчитывается из окна 4
+  let greenLensH = 32;
   let lastAnalysisResult = null;
-  let reportLineEls = {}; // idx -> div
+  let reportLineEls = {};
+  let greenLensRect = null; // ссылка на rect зелёной лупы для быстрого обновления
 
   const dropZone = document.getElementById('dropZone');
   const fileInput = document.getElementById('fileInput');
@@ -240,7 +241,7 @@
   const svgTooltip = document.getElementById('svgTooltip');
 
   if (typeof Marking !== 'undefined' && Marking.VERSION) {
-    versionDisplay.textContent = 'marking.js ' + Marking.VERSION + ' | HTML v0.6.1 (25.12.2026 11:00)';
+    versionDisplay.textContent = 'marking.js ' + Marking.VERSION + ' | HTML v0.6.2 (25.12.2026 12:00)';
   }
 
   dropZone.onclick = () => fileInput.click();
@@ -348,6 +349,7 @@
     rect.setAttribute('fill', 'rgba(0,255,0,0.3)');
     rect.setAttribute('stroke', '#0f0'); rect.setAttribute('stroke-width', '1.5');
     lensGroup.appendChild(rect);
+    greenLensRect = rect; // сохраняем ссылку
 
     const cx = greenLensX + greenLensW/2, cy = greenLensY + greenLensH/2;
     const c1 = document.createElementNS(ns, 'line');
@@ -370,25 +372,33 @@
     document.addEventListener('mousemove', e => {
       if (!dragging) return;
       greenLensX = e.clientX - sx; greenLensY = e.clientY - sy;
-      // не даём выйти за границы окна 3 по высоте
-      const wrap3 = document.getElementById('wrap3');
-      const maxH = wrap3.clientHeight - greenLensH;
-      const maxW = wrap3.clientWidth - greenLensW;
-      if (greenLensY < 0) greenLensY = 0;
-      if (greenLensY > maxH) greenLensY = maxH;
-      if (greenLensX < 0) greenLensX = 0;
-      if (greenLensX > maxW) greenLensX = maxW;
-      rect.setAttribute('x', greenLensX); rect.setAttribute('y', greenLensY);
-      rect.setAttribute('height', greenLensH);
-      const mx = greenLensX + greenLensW/2, my = greenLensY + greenLensH/2;
-      c1.setAttribute('x1', mx-6); c1.setAttribute('x2', mx+6);
-      c1.setAttribute('y1', my); c1.setAttribute('y2', my);
-      c2.setAttribute('x1', mx); c2.setAttribute('x2', mx);
-      c2.setAttribute('y1', my-6); c2.setAttribute('y2', my+6);
+      clampGreenLens();
+      updateGreenLensSVG();
     });
     document.addEventListener('mouseup', () => {
       if (!dragging) return; dragging = false; drawTracing();
     });
+  }
+
+  function clampGreenLens() {
+    const wrap3 = document.getElementById('wrap3');
+    const maxH = wrap3.clientHeight - greenLensH;
+    const maxW = wrap3.clientWidth - greenLensW;
+    if (greenLensY < 0) greenLensY = 0;
+    if (greenLensY > maxH) greenLensY = maxH;
+    if (greenLensX < 0) greenLensX = 0;
+    if (greenLensX > maxW) greenLensX = maxW;
+  }
+
+  function updateGreenLensSVG() {
+    if (!greenLensRect) return;
+    greenLensRect.setAttribute('x', greenLensX);
+    greenLensRect.setAttribute('y', greenLensY);
+    greenLensRect.setAttribute('height', greenLensH);
+    const cx = greenLensX + greenLensW/2, cy = greenLensY + greenLensH/2;
+    const lines = svgOverlay3.querySelectorAll('line');
+    if (lines[0]) { lines[0].setAttribute('x1', cx-6); lines[0].setAttribute('x2', cx+6); lines[0].setAttribute('y1', cy); lines[0].setAttribute('y2', cy); }
+    if (lines[1]) { lines[1].setAttribute('x1', cx); lines[1].setAttribute('x2', cx); lines[1].setAttribute('y1', cy-6); lines[1].setAttribute('y2', cy+6); }
   }
 
   // ===== ТРАССИРОВКА (окно 4) =====
@@ -442,7 +452,6 @@
       }
     }
 
-    // сетка в клетку
     ctx.strokeStyle = 'rgba(120,120,200,0.25)';
     ctx.lineWidth = 0.5;
     for (let x = 0; x <= clampedW; x++) {
@@ -452,7 +461,6 @@
       ctx.beginPath(); ctx.moveTo(0, y*ps+0.5); ctx.lineTo(displayW, y*ps+0.5); ctx.stroke();
     }
 
-    // точки изменений + svg-зоны наведения
     svgOverlay4.innerHTML = '';
     const ns = 'http://www.w3.org/2000/svg';
     let firstIdxInArea = null;
@@ -473,7 +481,7 @@
           ctx.lineWidth = 1;
           ctx.strokeRect(lx - rs/2, ly - rs/2, rs, rs);
 
-          const tip = (i+1) + '. pos=' + ch.pos + ' — ' + interpretChange(ch);
+          const tip = (i+1) + '. ' + (direction === 'horizontal' ? 'x' : 'y') + '=' + (direction === 'horizontal' ? searchX + ch.pos : searchY + ch.pos) + ' — ' + interpretChange(ch);
           const hit = document.createElementNS(ns, 'rect');
           hit.setAttribute('x', lx - rs); hit.setAttribute('y', ly - rs);
           hit.setAttribute('width', rs*2); hit.setAttribute('height', rs*2);
@@ -495,7 +503,6 @@
       });
     }
 
-    // прокрутка отчёта к первой точке в области лупы
     if (firstIdxInArea !== null && reportLineEls[firstIdxInArea]) {
       reportWrap.scrollTop = reportLineEls[firstIdxInArea].offsetTop;
     }
@@ -512,7 +519,6 @@
   }
   function hideTooltip() { svgTooltip.style.display = 'none'; }
 
-  // ===== ИНТЕРПРЕТАЦИЯ =====
   function interpretChange(ch) {
     const before = ch.thicknessBefore, after = ch.thicknessAfter;
     const dLeft = Math.abs((ch.leftAfter||0) - (ch.leftBefore||0));
@@ -534,8 +540,7 @@
     return 'Изменение (type=' + ch.type + ')';
   }
 
-  // ===== РЕНДЕР ОТЧЁТА (построчно, с подсветкой) =====
-  function renderReport(headerLines, changes) {
+  function renderReport(headerLines, changes, direction) {
     reportWrap.innerHTML = '';
     reportLineEls = {};
     headerLines.forEach(t => {
@@ -548,12 +553,34 @@
       const d = document.createElement('div');
       d.className = 'report-line chg';
       d.dataset.idx = i;
-      d.textContent = '  ' + (i+1) + '. pos=' + ch.pos + ' — ' + interpretChange(ch);
-      d.addEventListener('mouseenter', () => {
-        d.classList.add('hl');
-        // подсветить точку в окне 4 (если есть svg-зона)
-      });
+      const coordName = direction === 'horizontal' ? 'x' : 'y';
+      const coordVal = direction === 'horizontal' ? lastAnalysisResult.searchX + ch.pos : lastAnalysisResult.searchY + ch.pos;
+      d.textContent = '  ' + (i+1) + '. ' + coordName + '=' + coordVal + ' — ' + interpretChange(ch);
+      d.addEventListener('mouseenter', () => d.classList.add('hl'));
       d.addEventListener('mouseleave', () => d.classList.remove('hl'));
+      d.addEventListener('click', () => {
+        // Обратная связь: переместить зелёную лупу к точке изменения
+        const idx = parseInt(d.dataset.idx);
+        if (isNaN(idx) || !lastAnalysisResult) return;
+        const ch = lastAnalysisResult.changes[idx];
+        const px = lastAnalysisResult.direction === 'horizontal' 
+          ? lastAnalysisResult.searchX + ch.pos 
+          : lastAnalysisResult.searchX;
+        const py = lastAnalysisResult.direction === 'horizontal' 
+          ? lastAnalysisResult.searchY 
+          : lastAnalysisResult.searchY + ch.pos;
+        
+        const cssScaleX = linesCanvas.clientWidth / imgW;
+        const cssScaleY = linesCanvas.clientHeight / imgH;
+        const cssX = px * cssScaleX;
+        const cssY = py * cssScaleY;
+        
+        greenLensX = cssX - greenLensW / 2;
+        greenLensY = cssY - greenLensH / 2;
+        clampGreenLens();
+        updateGreenLensSVG();
+        drawTracing();
+      });
       reportWrap.appendChild(d);
       reportLineEls[i] = d;
     });
@@ -589,7 +616,7 @@
     }
 
     if (!found) {
-      renderReport(['Лупа в пустом месте (нет тёмных пикселей в радиусе 30px).', 'Перемести лупу на линию.'], []);
+      renderReport(['Лупа в пустом месте (нет тёмных пикселей в радиусе 30px).', 'Перемести лупу на линию.'], [], null);
       return;
     }
 
@@ -603,10 +630,19 @@
     const result = Marking.analyzeLineAt(imageData, searchX, searchY, direction, { thicknessThreshold: 0.3 });
     lastAnalysisResult = { changes: result.changes, direction, searchX, searchY };
 
+    // Найти начало линии (идти влево/вверх от точки анализа)
+    let lineStartX = searchX, lineStartY = searchY;
+    if (direction === 'horizontal') {
+      while (lineStartX > 0 && gray[searchY * w + (lineStartX - 1)]) lineStartX--;
+    } else {
+      while (lineStartY > 0 && gray[(lineStartY - 1) * w + searchX]) lineStartY--;
+    }
+
     const header = [];
     header.push('=== ОТЧЁТ АНАЛИЗА ЛИНИИ ===');
     header.push('Точка анализа: (' + searchX + ', ' + searchY + ')' + (cx !== searchX || cy !== searchY ? '  [смещено с ' + cx + ',' + cy + ']' : ''));
     header.push('Направление: ' + (direction === 'horizontal' ? 'горизонтальное' : 'вертикальное') + '  (обрыв: H=' + horizLen + 'px, V=' + vertLen + 'px)');
+    header.push('Линия: от (' + lineStartX + ',' + lineStartY + ') до края изображения');
     header.push('Профиль: ' + result.profile.length + ' точек');
     if (result.profile.length > 0) {
       const f = result.profile[0], l = result.profile[result.profile.length-1];
@@ -615,22 +651,38 @@
     }
     header.push('Изменений: ' + result.changes.length);
 
-    renderReport(header, result.changes);
+    renderReport(header, result.changes, direction);
 
-    // окно 3: анализируемая линия + точки
+    // Окно 3: линия от начала до конца + точки изменений
     const ctx = linesCanvas.getContext('2d');
     ctx.clearRect(0, 0, imgW, imgH);
     ctx.globalAlpha = 0.3; ctx.drawImage(originalImage, 0, 0); ctx.globalAlpha = 1.0;
-    ctx.strokeStyle = '#00f'; ctx.lineWidth = 2; ctx.globalAlpha = 0.6;
-    ctx.beginPath();
-    if (direction === 'horizontal') { ctx.moveTo(searchX, searchY); ctx.lineTo(imgW, searchY); }
-    else { ctx.moveTo(searchX, searchY); ctx.lineTo(searchX, imgH); }
-    ctx.stroke(); ctx.globalAlpha = 1.0;
 
+    // Толщина линии: 3px в экранных координатах
+    const cssScaleX = linesCanvas.clientWidth / imgW;
+    const cssScaleY = linesCanvas.clientHeight / imgH;
+    const lineWidth = 3 / Math.min(cssScaleX, cssScaleY);
+
+    ctx.strokeStyle = '#00f';
+    ctx.lineWidth = lineWidth;
+    ctx.globalAlpha = 0.6;
+    ctx.beginPath();
+    if (direction === 'horizontal') {
+      ctx.moveTo(lineStartX, searchY);
+      ctx.lineTo(imgW, searchY);
+    } else {
+      ctx.moveTo(searchX, lineStartY);
+      ctx.lineTo(searchX, imgH);
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1.0;
+
+    // Точка анализа (жёлтая)
     ctx.fillStyle = '#ff0';
     ctx.beginPath(); ctx.arc(searchX, searchY, 5, 0, Math.PI*2); ctx.fill();
     ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.stroke();
 
+    // Точки изменений (цветные)
     result.changes.forEach(ch => {
       const px = direction === 'horizontal' ? searchX + ch.pos : searchX;
       const py = direction === 'horizontal' ? searchY : searchY + ch.pos;
@@ -644,7 +696,7 @@
 
     linesStatsTip.textContent =
       'Точка: (' + searchX + ',' + searchY + ')\nНаправление: ' + direction +
-      '\nПрофиль: ' + result.profile.length + '\nИзменения: ' + result.changes.length;
+      '\nЛиния: от (' + lineStartX + ',' + lineStartY + ')\nПрофиль: ' + result.profile.length + '\nИзменения: ' + result.changes.length;
 
     drawTracing();
   }
@@ -695,19 +747,19 @@
 
   processBtn.onclick = () => {
     if (!originalImage) return;
-    if (typeof Marking === 'undefined') { renderReport(['ОШИБКА: Marking не загружен.'], []); return; }
+    if (typeof Marking === 'undefined') { renderReport(['ОШИБКА: Marking не загружен.'], [], null); return; }
     const imageData = originalCanvas.getContext('2d').getImageData(0, 0, imgW, imgH);
     let result;
     try {
       result = Marking.removeMarking(imageData, { axisBand: 3, minTextSize: 2, maxTextSize: 600, maxAspectRatio: 3 });
-    } catch (err) { renderReport(['ОШИБКА: ' + err.message], []); return; }
+    } catch (err) { renderReport(['ОШИБКА: ' + err.message], [], null); return; }
     renderReport([
       '=== УДАЛЕНИЕ РАЗМЕТКИ ===',
       'Размер: ' + result.stats.width + '×' + result.stats.height,
       'Удалено оси: ' + result.stats.axisPx + ' px',
       'Сохранено вала: ' + result.stats.keptVal + ' px',
       'Удалено текста: ' + result.stats.textPx + ' px (' + result.stats.textBlobs + ' блобов)'
-    ], []);
+    ], [], null);
   };
 
   function applyZoom() {
