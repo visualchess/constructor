@@ -94,7 +94,6 @@
   }
   .canvasWrap:hover .stats-tip { opacity: 1; }
 
-  /* Отчёт во всю высоту панели 2 */
   .reportWrap {
     flex: 1; overflow: auto; position: relative;
     font-family: monospace; font-size: 11px; background: #fafafa;
@@ -135,7 +134,7 @@
 
 <div class="header">
   <h1>Тест удаления разметки</h1>
-  <span class="ver" id="versionDisplay">HTML v0.6.2 (25.12.2026 12:00)</span>
+  <span class="ver" id="versionDisplay">HTML v0.7.0 (25.12.2026 15:00)</span>
   <div class="upload-box" id="dropZone">Загрузить чертёж</div>
   <input type="file" id="fileInput" accept="image/*" style="display:none">
   <button id="linesBtn" disabled>Найти прямые</button>
@@ -174,9 +173,8 @@
       <div class="win-btns"><button class="win-btn maximize" title="Развернуть">⛶</button></div>
     </div>
     <div class="reportWrap" id="reportWrap">
-      <div class="report-line sub">Перетащи жёлтую лупу на линию и отпусти — здесь появится отчёт.
-Зелёная лупа в окне 3 задаёт область увеличения в окне 4.
-Клик по строке отчёта → зелёная лупа переместится к точке изменения.</div>
+      <div class="report-line sub">Перетащи жёлтую лупу на линию и отпусти.
+Клик по строке → зелёная лупа переместится, в окне 4 появится стрелка.</div>
     </div>
     <div class="copyRow"><button id="copyReportBtn">Копировать отчёт</button></div>
   </div>
@@ -218,7 +216,8 @@
   let greenLensH = 32;
   let lastAnalysisResult = null;
   let reportLineEls = {};
-  let greenLensRect = null; // ссылка на rect зелёной лупы для быстрого обновления
+  let greenLensRect = null;
+  let selectedChangeIdx = null; // индекс кликнутой строки отчёта
 
   const dropZone = document.getElementById('dropZone');
   const fileInput = document.getElementById('fileInput');
@@ -241,7 +240,7 @@
   const svgTooltip = document.getElementById('svgTooltip');
 
   if (typeof Marking !== 'undefined' && Marking.VERSION) {
-    versionDisplay.textContent = 'marking.js ' + Marking.VERSION + ' | HTML v0.6.2 (25.12.2026 12:00)';
+    versionDisplay.textContent = 'marking.js ' + Marking.VERSION + ' | HTML v0.7.0 (25.12.2026 15:00)';
   }
 
   dropZone.onclick = () => fileInput.click();
@@ -282,7 +281,6 @@
     reader.readAsDataURL(file);
   }
 
-  // ===== ЖЁЛТАЯ ЛУПА (окно 1) =====
   function createLens() {
     svgOverlay1.innerHTML = '';
     const ns = 'http://www.w3.org/2000/svg';
@@ -329,7 +327,6 @@
     });
   }
 
-  // ===== ЗЕЛЁНАЯ ЛУПА (окно 3) =====
   function computeGreenLensH() {
     const wrap4 = document.getElementById('wrap4');
     const w4 = wrap4.clientWidth, h4 = wrap4.clientHeight;
@@ -349,7 +346,7 @@
     rect.setAttribute('fill', 'rgba(0,255,0,0.3)');
     rect.setAttribute('stroke', '#0f0'); rect.setAttribute('stroke-width', '1.5');
     lensGroup.appendChild(rect);
-    greenLensRect = rect; // сохраняем ссылку
+    greenLensRect = rect;
 
     const cx = greenLensX + greenLensW/2, cy = greenLensY + greenLensH/2;
     const c1 = document.createElementNS(ns, 'line');
@@ -401,7 +398,6 @@
     if (lines[1]) { lines[1].setAttribute('x1', cx); lines[1].setAttribute('x2', cx); lines[1].setAttribute('y1', cy-6); lines[1].setAttribute('y2', cy+6); }
   }
 
-  // ===== ТРАССИРОВКА (окно 4) =====
   function drawTracing() {
     if (!originalImage) return;
 
@@ -463,7 +459,22 @@
 
     svgOverlay4.innerHTML = '';
     const ns = 'http://www.w3.org/2000/svg';
-    let firstIdxInArea = null;
+
+    // Маркер стрелки
+    const defs = document.createElementNS(ns, 'defs');
+    const marker = document.createElementNS(ns, 'marker');
+    marker.setAttribute('id', 'arrowhead');
+    marker.setAttribute('markerWidth', '10');
+    marker.setAttribute('markerHeight', '10');
+    marker.setAttribute('refX', '9');
+    marker.setAttribute('refY', '3');
+    marker.setAttribute('orient', 'auto');
+    const polygon = document.createElementNS(ns, 'polygon');
+    polygon.setAttribute('points', '0 0, 10 3, 0 6');
+    polygon.setAttribute('fill', '#00f');
+    marker.appendChild(polygon);
+    defs.appendChild(marker);
+    svgOverlay4.appendChild(defs);
 
     if (lastAnalysisResult) {
       const { changes, direction, searchX, searchY } = lastAnalysisResult;
@@ -471,7 +482,6 @@
         const px = direction === 'horizontal' ? searchX + ch.pos : searchX;
         const py = direction === 'horizontal' ? searchY : searchY + ch.pos;
         if (px >= clampedX && px < clampedX + clampedW && py >= clampedY && py < clampedY + clampedH) {
-          if (firstIdxInArea === null) firstIdxInArea = i;
           const lx = (px - clampedX) * ps;
           const ly = (py - clampedY) * ps;
           const rs = Math.max(ps*1.5, 6);
@@ -481,7 +491,9 @@
           ctx.lineWidth = 1;
           ctx.strokeRect(lx - rs/2, ly - rs/2, rs, rs);
 
-          const tip = (i+1) + '. ' + (direction === 'horizontal' ? 'x' : 'y') + '=' + (direction === 'horizontal' ? searchX + ch.pos : searchY + ch.pos) + ' — ' + interpretChange(ch);
+          const coordName = direction === 'horizontal' ? 'x' : 'y';
+          const coordVal = direction === 'horizontal' ? searchX + ch.pos : searchY + ch.pos;
+          const tip = coordName + '=' + coordVal + ' — ' + interpretChange(ch);
           const hit = document.createElementNS(ns, 'rect');
           hit.setAttribute('x', lx - rs); hit.setAttribute('y', ly - rs);
           hit.setAttribute('width', rs*2); hit.setAttribute('height', rs*2);
@@ -501,10 +513,61 @@
           svgOverlay4.appendChild(hit);
         }
       });
-    }
 
-    if (firstIdxInArea !== null && reportLineEls[firstIdxInArea]) {
-      reportWrap.scrollTop = reportLineEls[firstIdxInArea].offsetTop;
+      // Стрелка для выделенной строки
+      if (selectedChangeIdx !== null && changes[selectedChangeIdx]) {
+        const ch = changes[selectedChangeIdx];
+        const px = direction === 'horizontal' ? searchX + ch.pos : searchX;
+        const py = direction === 'horizontal' ? searchY : searchY + ch.pos;
+        if (px >= clampedX && px < clampedX + clampedW && py >= clampedY && py < clampedY + clampedH) {
+          const lx = (px - clampedX) * ps;
+          const ly = (py - clampedY) * ps;
+
+          const arrowGroup = document.createElementNS(ns, 'g');
+
+          // Подпись в левом верхнем углу
+          const coordName = direction === 'horizontal' ? 'x' : 'y';
+          const coordVal = direction === 'horizontal' ? searchX + ch.pos : searchY + ch.pos;
+          const labelText = coordName + '=' + coordVal + ' — ' + interpretChange(ch);
+
+          const text = document.createElementNS(ns, 'text');
+          text.setAttribute('x', 10);
+          text.setAttribute('y', 20);
+          text.setAttribute('fill', '#00f');
+          text.setAttribute('font-size', '14');
+          text.setAttribute('font-family', 'monospace');
+          text.setAttribute('font-weight', 'bold');
+          text.textContent = labelText;
+          arrowGroup.appendChild(text);
+
+          // Измеряем ширину текста примерно
+          const textWidth = labelText.length * 8.5;
+          const textHeight = 16;
+
+          // Линия от подписи к точке
+          const line = document.createElementNS(ns, 'line');
+          line.setAttribute('x1', 10 + textWidth/2);
+          line.setAttribute('y1', 25);
+          line.setAttribute('x2', lx);
+          line.setAttribute('y2', ly);
+          line.setAttribute('stroke', '#00f');
+          line.setAttribute('stroke-width', '2');
+          line.setAttribute('marker-end', 'url(#arrowhead)');
+          arrowGroup.appendChild(line);
+
+          // Кружок на точке
+          const circle = document.createElementNS(ns, 'circle');
+          circle.setAttribute('cx', lx);
+          circle.setAttribute('cy', ly);
+          circle.setAttribute('r', 8);
+          circle.setAttribute('fill', 'none');
+          circle.setAttribute('stroke', '#00f');
+          circle.setAttribute('stroke-width', '2');
+          arrowGroup.appendChild(circle);
+
+          svgOverlay4.appendChild(arrowGroup);
+        }
+      }
     }
   }
 
@@ -521,17 +584,11 @@
 
   function interpretChange(ch) {
     const before = ch.thicknessBefore, after = ch.thicknessAfter;
-    const dLeft = Math.abs((ch.leftAfter||0) - (ch.leftBefore||0));
-    const dRight = Math.abs((ch.rightAfter||0) - (ch.rightBefore||0));
 
     if (ch.type === 'break') return 'ОБРЫВ ЛИНИИ (конец штриха или линии)';
     if (ch.type === 'resume') return 'НАЧАЛО ШТРИХА (возобновление, толщина=' + after + ')';
     if (ch.type === 'intersection') return 'ПЕРЕСЕЧЕНИЕ с перпендикуляром (' + before + '→' + after + ')';
-    if (ch.type === 'arrow') return after > before ? 'СТРЕЛКА: расширение (' + before + '→' + after + ')' : 'СТРЕЛКА: сужение (' + before + '→' + after + ')';
-    if (ch.type === 'leg') {
-      const side = dLeft > dRight ? 'СЛЕВА' : 'СПРАВА';
-      return 'ПРИМЫКАНИЕ ЛИНИИ ' + side + ' (' + before + '→' + after + ')';
-    }
+    if (ch.type === 'arrow_part') return 'ЧАСТЬ СТРЕЛКИ (' + before + '→' + after + ', типичная=' + ch.typicalThickness + ')';
     if (ch.type === 'thickness_change') {
       if (after > before * 1.5) return 'УТОЛЩЕНИЕ (' + before + '→' + after + ')';
       if (after < before * 0.7) return 'ИСТОНЧЕНИЕ (' + before + '→' + after + ')';
@@ -559,24 +616,17 @@
       d.addEventListener('mouseenter', () => d.classList.add('hl'));
       d.addEventListener('mouseleave', () => d.classList.remove('hl'));
       d.addEventListener('click', () => {
-        // Обратная связь: переместить зелёную лупу к точке изменения
-        const idx = parseInt(d.dataset.idx);
-        if (isNaN(idx) || !lastAnalysisResult) return;
-        const ch = lastAnalysisResult.changes[idx];
-        const px = lastAnalysisResult.direction === 'horizontal' 
-          ? lastAnalysisResult.searchX + ch.pos 
-          : lastAnalysisResult.searchX;
-        const py = lastAnalysisResult.direction === 'horizontal' 
-          ? lastAnalysisResult.searchY 
-          : lastAnalysisResult.searchY + ch.pos;
-        
+        selectedChangeIdx = i;
+        // Подсветить строку
+        Object.values(reportLineEls).forEach(el => el.classList.remove('hl'));
+        d.classList.add('hl');
+        // Переместить зелёную лупу к точке
+        const px = direction === 'horizontal' ? lastAnalysisResult.searchX + ch.pos : lastAnalysisResult.searchX;
+        const py = direction === 'horizontal' ? lastAnalysisResult.searchY : lastAnalysisResult.searchY + ch.pos;
         const cssScaleX = linesCanvas.clientWidth / imgW;
         const cssScaleY = linesCanvas.clientHeight / imgH;
-        const cssX = px * cssScaleX;
-        const cssY = py * cssScaleY;
-        
-        greenLensX = cssX - greenLensW / 2;
-        greenLensY = cssY - greenLensH / 2;
+        greenLensX = px * cssScaleX - greenLensW / 2;
+        greenLensY = py * cssScaleY - greenLensH / 2;
         clampGreenLens();
         updateGreenLensSVG();
         drawTracing();
@@ -588,6 +638,7 @@
 
   function analyzeArea() {
     if (!originalImage) return;
+    selectedChangeIdx = null;
 
     const lensCX = lensX + lensSize/2, lensCY = lensY + lensSize/2;
     const canvasCSSWidth = originalCanvas.clientWidth;
@@ -616,7 +667,7 @@
     }
 
     if (!found) {
-      renderReport(['Лупа в пустом месте (нет тёмных пикселей в радиусе 30px).', 'Перемести лупу на линию.'], [], null);
+      renderReport(['Лупа в пустом месте.', 'Перемести лупу на линию.'], [], null);
       return;
     }
 
@@ -628,37 +679,31 @@
 
     const direction = vertLen > horizLen ? 'vertical' : 'horizontal';
     const result = Marking.analyzeLineAt(imageData, searchX, searchY, direction, { thicknessThreshold: 0.3 });
-    lastAnalysisResult = { changes: result.changes, direction, searchX, searchY };
-
-    // Найти начало линии (идти влево/вверх от точки анализа)
-    let lineStartX = searchX, lineStartY = searchY;
-    if (direction === 'horizontal') {
-      while (lineStartX > 0 && gray[searchY * w + (lineStartX - 1)]) lineStartX--;
-    } else {
-      while (lineStartY > 0 && gray[(lineStartY - 1) * w + searchX]) lineStartY--;
-    }
+    lastAnalysisResult = { changes: result.changes, direction, searchX, searchY, arrows: result.arrows, typicalThickness: result.typicalThickness };
 
     const header = [];
     header.push('=== ОТЧЁТ АНАЛИЗА ЛИНИИ ===');
     header.push('Точка анализа: (' + searchX + ', ' + searchY + ')' + (cx !== searchX || cy !== searchY ? '  [смещено с ' + cx + ',' + cy + ']' : ''));
     header.push('Направление: ' + (direction === 'horizontal' ? 'горизонтальное' : 'вертикальное') + '  (обрыв: H=' + horizLen + 'px, V=' + vertLen + 'px)');
-    header.push('Линия: от (' + lineStartX + ',' + lineStartY + ') до края изображения');
+    header.push('Характерная толщина: ' + result.typicalThickness + ' px');
     header.push('Профиль: ' + result.profile.length + ' точек');
-    if (result.profile.length > 0) {
-      const f = result.profile[0], l = result.profile[result.profile.length-1];
-      header.push('  Начало: толщина=' + f.thickness + ' (L=' + f.thicknessLeft + ' R=' + f.thicknessRight + ')');
-      header.push('  Конец:  толщина=' + l.thickness + ' (L=' + l.thicknessLeft + ' R=' + l.thicknessRight + ')');
+    if (result.arrows && result.arrows.length > 0) {
+      header.push('Найдено стрелок: ' + result.arrows.length);
+      result.arrows.forEach((a, i) => {
+        const coordName = direction === 'horizontal' ? 'x' : 'y';
+        const startCoord = direction === 'horizontal' ? searchX + a.start.pos : searchY + a.start.pos;
+        const endCoord = direction === 'horizontal' ? searchX + a.end.pos : searchY + a.end.pos;
+        header.push('  Стрелка ' + (i+1) + ': ' + coordName + '=' + startCoord + ' → ' + coordName + '=' + endCoord + ' (макс. толщина=' + a.maxThickness + ')');
+      });
     }
     header.push('Изменений: ' + result.changes.length);
 
     renderReport(header, result.changes, direction);
 
-    // Окно 3: линия от начала до конца + точки изменений
     const ctx = linesCanvas.getContext('2d');
     ctx.clearRect(0, 0, imgW, imgH);
     ctx.globalAlpha = 0.3; ctx.drawImage(originalImage, 0, 0); ctx.globalAlpha = 1.0;
 
-    // Толщина линии: 3px в экранных координатах
     const cssScaleX = linesCanvas.clientWidth / imgW;
     const cssScaleY = linesCanvas.clientHeight / imgH;
     const lineWidth = 3 / Math.min(cssScaleX, cssScaleY);
@@ -668,35 +713,34 @@
     ctx.globalAlpha = 0.6;
     ctx.beginPath();
     if (direction === 'horizontal') {
-      ctx.moveTo(lineStartX, searchY);
+      ctx.moveTo(0, searchY);
       ctx.lineTo(imgW, searchY);
     } else {
-      ctx.moveTo(searchX, lineStartY);
+      ctx.moveTo(searchX, 0);
       ctx.lineTo(searchX, imgH);
     }
     ctx.stroke();
     ctx.globalAlpha = 1.0;
 
-    // Точка анализа (жёлтая)
     ctx.fillStyle = '#ff0';
     ctx.beginPath(); ctx.arc(searchX, searchY, 5, 0, Math.PI*2); ctx.fill();
     ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.stroke();
 
-    // Точки изменений (цветные)
     result.changes.forEach(ch => {
       const px = direction === 'horizontal' ? searchX + ch.pos : searchX;
       const py = direction === 'horizontal' ? searchY : searchY + ch.pos;
       ctx.fillStyle = ch.type === 'break' ? '#f00' :
                       ch.type === 'intersection' ? '#ff0' :
-                      ch.type === 'arrow' ? '#0f0' :
-                      ch.type === 'leg' ? '#f0f' : '#0ff';
+                      ch.type === 'arrow_part' ? '#0f0' : '#0ff';
       ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI*2); ctx.fill();
       ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.stroke();
     });
 
     linesStatsTip.textContent =
       'Точка: (' + searchX + ',' + searchY + ')\nНаправление: ' + direction +
-      '\nЛиния: от (' + lineStartX + ',' + lineStartY + ')\nПрофиль: ' + result.profile.length + '\nИзменения: ' + result.changes.length;
+      '\nХарактерная толщина: ' + result.typicalThickness +
+      '\nСтрелок: ' + (result.arrows ? result.arrows.length : 0) +
+      '\nИзменений: ' + result.changes.length;
 
     drawTracing();
   }
