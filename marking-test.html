@@ -134,7 +134,7 @@
 
 <div class="header">
   <h1>Тест удаления разметки</h1>
-  <span class="ver" id="versionDisplay">HTML v0.8.0 (25.12.2026 18:00)</span>
+  <span class="ver" id="versionDisplay">HTML v0.8.0 (25.12.2026 22:00)</span>
   <div class="upload-box" id="dropZone">Загрузить чертёж</div>
   <input type="file" id="fileInput" accept="image/*" style="display:none">
   <button id="linesBtn" disabled>Найти прямые</button>
@@ -240,7 +240,7 @@
   const svgTooltip = document.getElementById('svgTooltip');
 
   if (typeof Marking !== 'undefined' && Marking.VERSION) {
-    versionDisplay.textContent = 'marking.js ' + Marking.VERSION + ' | HTML v0.8.0 (25.12.2026 18:00)';
+    versionDisplay.textContent = 'marking.js ' + Marking.VERSION + ' | HTML v0.8.0 (25.12.2026 22:00)';
   }
 
   dropZone.onclick = () => fileInput.click();
@@ -480,7 +480,7 @@
         }
       });
 
-      // Рисуем стрелки (голубые ромбы)
+      // Рисуем стрелки (один голубой ромб на всю стрелку)
       arrows.forEach((arrow, i) => {
         const midPos = (arrow.start + arrow.end) / 2;
         const px = direction === 'horizontal' ? searchX + midPos : searchX;
@@ -488,15 +488,36 @@
         if (px >= clampedX && px < clampedX + clampedW && py >= clampedY && py < clampedY + clampedH) {
           const lx = (px - clampedX) * ps;
           const ly = (py - clampedY) * ps;
-          const rs = Math.max(ps*2, 10);
+          const arrowLen = (arrow.end - arrow.start) * ps;
+          const arrowHeight = arrow.maxThickness * ps;
           
-          // Ромб
+          // Ромб: острие у tipPos, основание у противоположного конца
+          const tipX = direction === 'horizontal' 
+            ? (searchX + arrow.tipPos - clampedX) * ps 
+            : lx;
+          const tipY = direction === 'horizontal' 
+            ? ly 
+            : (searchY + arrow.tipPos - clampedY) * ps;
+          const baseX = direction === 'horizontal'
+            ? (searchX + (arrow.tipPos === arrow.start ? arrow.end : arrow.start) - clampedX) * ps
+            : lx;
+          const baseY = direction === 'horizontal'
+            ? ly
+            : (searchY + (arrow.tipPos === arrow.start ? arrow.end : arrow.start) - clampedY) * ps;
+          
+          const halfHeight = arrowHeight / 2;
+          
           ctx.fillStyle = 'rgba(0,200,255,0.5)';
           ctx.beginPath();
-          ctx.moveTo(lx, ly - rs);
-          ctx.lineTo(lx + rs, ly);
-          ctx.lineTo(lx, ly + rs);
-          ctx.lineTo(lx - rs, ly);
+          if (direction === 'horizontal') {
+            ctx.moveTo(tipX, ly);
+            ctx.lineTo(baseX, ly - halfHeight);
+            ctx.lineTo(baseX, ly + halfHeight);
+          } else {
+            ctx.moveTo(lx, tipY);
+            ctx.lineTo(lx - halfHeight, baseY);
+            ctx.lineTo(lx + halfHeight, baseY);
+          }
           ctx.closePath();
           ctx.fill();
           ctx.strokeStyle = 'rgba(0,150,200,0.9)';
@@ -505,7 +526,7 @@
         }
       });
 
-      // Рисуем ножки (голубые треугольники)
+      // Рисуем ножки (один голубой треугольник на всю ножку)
       legs.forEach((leg, i) => {
         const midPos = (leg.start + leg.end) / 2;
         const px = direction === 'horizontal' ? searchX + midPos : searchX;
@@ -513,14 +534,21 @@
         if (px >= clampedX && px < clampedX + clampedW && py >= clampedY && py < clampedY + clampedH) {
           const lx = (px - clampedX) * ps;
           const ly = (py - clampedY) * ps;
-          const rs = Math.max(ps*2, 10);
+          const legLen = (leg.end - leg.start) * ps;
+          const legHeight = leg.thickness * ps;
+          const halfHeight = legHeight / 2;
           
-          // Треугольник
           ctx.fillStyle = 'rgba(0,200,255,0.5)';
           ctx.beginPath();
-          ctx.moveTo(lx, ly - rs);
-          ctx.lineTo(lx + rs, ly + rs);
-          ctx.lineTo(lx - rs, ly + rs);
+          if (direction === 'horizontal') {
+            ctx.moveTo(lx - legLen/2, ly);
+            ctx.lineTo(lx + legLen/2, ly - halfHeight);
+            ctx.lineTo(lx + legLen/2, ly + halfHeight);
+          } else {
+            ctx.moveTo(lx, ly - legLen/2);
+            ctx.lineTo(lx - halfHeight, ly + legLen/2);
+            ctx.lineTo(lx + halfHeight, ly + legLen/2);
+          }
           ctx.closePath();
           ctx.fill();
           ctx.strokeStyle = 'rgba(0,150,200,0.9)';
