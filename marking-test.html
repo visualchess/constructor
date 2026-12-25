@@ -597,7 +597,7 @@
     return 'Изменение (type=' + ch.type + ')';
   }
 
-  function renderReport(headerLines, changes, direction) {
+  function renderReport(headerLines, segments, direction) {
     reportWrap.innerHTML = '';
     reportLineEls = {};
     headerLines.forEach(t => {
@@ -606,23 +606,30 @@
       d.textContent = t;
       reportWrap.appendChild(d);
     });
-    changes.forEach((ch, i) => {
+    segments.forEach((seg, i) => {
       const d = document.createElement('div');
       d.className = 'report-line chg';
       d.dataset.idx = i;
       const coordName = direction === 'horizontal' ? 'x' : 'y';
-      const coordVal = direction === 'horizontal' ? lastAnalysisResult.searchX + ch.pos : lastAnalysisResult.searchY + ch.pos;
-      d.textContent = '  ' + (i+1) + '. ' + coordName + '=' + coordVal + ' — ' + interpretChange(ch);
+      const startCoord = direction === 'horizontal' ? lastAnalysisResult.searchX + seg.start : lastAnalysisResult.searchY + seg.start;
+      const endCoord = direction === 'horizontal' ? lastAnalysisResult.searchX + seg.end : lastAnalysisResult.searchY + seg.end;
+      
+      let diagnosis = '';
+      if (seg.type === 'break') diagnosis = 'ОБРЫВ';
+      else if (seg.type === 'arrow') diagnosis = 'СТРЕЛКА (толщина=' + seg.thickness + ')';
+      else if (seg.type === 'thin') diagnosis = 'ИСТОНЧЕНИЕ (толщина=' + seg.thickness + ')';
+      else diagnosis = 'НОРМА (толщина=' + seg.thickness + ')';
+      
+      d.textContent = '  ' + (i+1) + '. ' + coordName + '=' + startCoord + ' -:- ' + coordName + '=' + endCoord + ' — ' + diagnosis;
       d.addEventListener('mouseenter', () => d.classList.add('hl'));
       d.addEventListener('mouseleave', () => d.classList.remove('hl'));
       d.addEventListener('click', () => {
-        selectedChangeIdx = i;
-        // Подсветить строку
+        selectedSegmentIdx = i;
         Object.values(reportLineEls).forEach(el => el.classList.remove('hl'));
         d.classList.add('hl');
-        // Переместить зелёную лупу к точке
-        const px = direction === 'horizontal' ? lastAnalysisResult.searchX + ch.pos : lastAnalysisResult.searchX;
-        const py = direction === 'horizontal' ? lastAnalysisResult.searchY : lastAnalysisResult.searchY + ch.pos;
+        const midPos = (seg.start + seg.end) / 2;
+        const px = direction === 'horizontal' ? lastAnalysisResult.searchX + midPos : lastAnalysisResult.searchX;
+        const py = direction === 'horizontal' ? lastAnalysisResult.searchY : lastAnalysisResult.searchY + midPos;
         const cssScaleX = linesCanvas.clientWidth / imgW;
         const cssScaleY = linesCanvas.clientHeight / imgH;
         greenLensX = px * cssScaleX - greenLensW / 2;
@@ -698,7 +705,7 @@
     }
     header.push('Изменений: ' + result.changes.length);
 
-    renderReport(header, result.changes, direction);
+    renderReport(header, result.segments, direction);
 
     const ctx = linesCanvas.getContext('2d');
     ctx.clearRect(0, 0, imgW, imgH);
