@@ -134,7 +134,7 @@
 
 <div class="header">
   <h1>Тест удаления разметки</h1>
-  <span class="ver" id="versionDisplay">HTML v0.7.1 (25.12.2026 17:00)</span>
+  <span class="ver" id="versionDisplay">HTML v0.8.0 (25.12.2026 18:00)</span>
   <div class="upload-box" id="dropZone">Загрузить чертёж</div>
   <input type="file" id="fileInput" accept="image/*" style="display:none">
   <button id="linesBtn" disabled>Найти прямые</button>
@@ -240,7 +240,7 @@
   const svgTooltip = document.getElementById('svgTooltip');
 
   if (typeof Marking !== 'undefined' && Marking.VERSION) {
-    versionDisplay.textContent = 'marking.js ' + Marking.VERSION + ' | HTML v0.7.1 (25.12.2026 17:00)';
+    versionDisplay.textContent = 'marking.js ' + Marking.VERSION + ' | HTML v0.8.0 (25.12.2026 18:00)';
   }
 
   dropZone.onclick = () => fileInput.click();
@@ -460,24 +460,11 @@
     svgOverlay4.innerHTML = '';
     const ns = 'http://www.w3.org/2000/svg';
 
-    const defs = document.createElementNS(ns, 'defs');
-    const marker = document.createElementNS(ns, 'marker');
-    marker.setAttribute('id', 'arrowhead');
-    marker.setAttribute('markerWidth', '10');
-    marker.setAttribute('markerHeight', '10');
-    marker.setAttribute('refX', '9');
-    marker.setAttribute('refY', '3');
-    marker.setAttribute('orient', 'auto');
-    const polygon = document.createElementNS(ns, 'polygon');
-    polygon.setAttribute('points', '0 0, 10 3, 0 6');
-    polygon.setAttribute('fill', '#00f');
-    marker.appendChild(polygon);
-    defs.appendChild(marker);
-    svgOverlay4.appendChild(defs);
-
     if (lastAnalysisResult) {
-      const { segments, direction, searchX, searchY } = lastAnalysisResult;
-      segments.forEach((seg, i) => {
+      const { body, arrows, legs, direction, searchX, searchY } = lastAnalysisResult;
+
+      // Рисуем тело линии (красные квадраты)
+      body.forEach(seg => {
         const midPos = (seg.start + seg.end) / 2;
         const px = direction === 'horizontal' ? searchX + midPos : searchX;
         const py = direction === 'horizontal' ? searchY : searchY + midPos;
@@ -485,82 +472,115 @@
           const lx = (px - clampedX) * ps;
           const ly = (py - clampedY) * ps;
           const rs = Math.max(ps*1.5, 6);
-          ctx.fillStyle = seg.type === 'arrow' ? 'rgba(0,255,0,0.5)' : 'rgba(255,0,0,0.35)';
+          ctx.fillStyle = 'rgba(255,0,0,0.35)';
           ctx.fillRect(lx - rs/2, ly - rs/2, rs, rs);
-          ctx.strokeStyle = seg.type === 'arrow' ? 'rgba(0,200,0,0.9)' : 'rgba(220,0,0,0.9)';
+          ctx.strokeStyle = 'rgba(220,0,0,0.9)';
           ctx.lineWidth = 1;
           ctx.strokeRect(lx - rs/2, ly - rs/2, rs, rs);
-
-          const coordName = direction === 'horizontal' ? 'x' : 'y';
-          const startCoord = direction === 'horizontal' ? searchX + seg.start : searchY + seg.start;
-          const endCoord = direction === 'horizontal' ? searchX + seg.end : searchY + seg.end;
-          const tip = coordName + '=' + startCoord + '-:-' + endCoord + ' — ' + interpretSegment(seg);
-          const hit = document.createElementNS(ns, 'rect');
-          hit.setAttribute('x', lx - rs); hit.setAttribute('y', ly - rs);
-          hit.setAttribute('width', rs*2); hit.setAttribute('height', rs*2);
-          hit.setAttribute('fill', 'transparent');
-          hit.style.cursor = 'pointer';
-          hit.addEventListener('mouseenter', e => {
-            showTooltip(e, tip);
-            const el = reportLineEls[i];
-            if (el) { el.classList.add('hl'); el.scrollIntoView({block:'nearest'}); }
-          });
-          hit.addEventListener('mousemove', e => moveTooltip(e));
-          hit.addEventListener('mouseleave', () => {
-            hideTooltip();
-            const el = reportLineEls[i];
-            if (el) el.classList.remove('hl');
-          });
-          svgOverlay4.appendChild(hit);
         }
       });
 
-      if (selectedSegmentIdx !== null && segments[selectedSegmentIdx]) {
-        const seg = segments[selectedSegmentIdx];
-        const midPos = (seg.start + seg.end) / 2;
+      // Рисуем стрелки (голубые ромбы)
+      arrows.forEach((arrow, i) => {
+        const midPos = (arrow.start + arrow.end) / 2;
         const px = direction === 'horizontal' ? searchX + midPos : searchX;
         const py = direction === 'horizontal' ? searchY : searchY + midPos;
         if (px >= clampedX && px < clampedX + clampedW && py >= clampedY && py < clampedY + clampedH) {
           const lx = (px - clampedX) * ps;
           const ly = (py - clampedY) * ps;
+          const rs = Math.max(ps*2, 10);
+          
+          // Ромб
+          ctx.fillStyle = 'rgba(0,200,255,0.5)';
+          ctx.beginPath();
+          ctx.moveTo(lx, ly - rs);
+          ctx.lineTo(lx + rs, ly);
+          ctx.lineTo(lx, ly + rs);
+          ctx.lineTo(lx - rs, ly);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(0,150,200,0.9)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      });
 
-          const arrowGroup = document.createElementNS(ns, 'g');
-          const coordName = direction === 'horizontal' ? 'x' : 'y';
-          const startCoord = direction === 'horizontal' ? searchX + seg.start : searchY + seg.start;
-          const endCoord = direction === 'horizontal' ? searchX + seg.end : searchY + seg.end;
-          const labelText = coordName + '=' + startCoord + '-:-' + endCoord + ' — ' + interpretSegment(seg);
+      // Рисуем ножки (голубые треугольники)
+      legs.forEach((leg, i) => {
+        const midPos = (leg.start + leg.end) / 2;
+        const px = direction === 'horizontal' ? searchX + midPos : searchX;
+        const py = direction === 'horizontal' ? searchY : searchY + midPos;
+        if (px >= clampedX && px < clampedX + clampedW && py >= clampedY && py < clampedY + clampedH) {
+          const lx = (px - clampedX) * ps;
+          const ly = (py - clampedY) * ps;
+          const rs = Math.max(ps*2, 10);
+          
+          // Треугольник
+          ctx.fillStyle = 'rgba(0,200,255,0.5)';
+          ctx.beginPath();
+          ctx.moveTo(lx, ly - rs);
+          ctx.lineTo(lx + rs, ly + rs);
+          ctx.lineTo(lx - rs, ly + rs);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(0,150,200,0.9)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      });
 
-          const text = document.createElementNS(ns, 'text');
-          text.setAttribute('x', 10);
-          text.setAttribute('y', 20);
-          text.setAttribute('fill', '#00f');
-          text.setAttribute('font-size', '14');
-          text.setAttribute('font-family', 'monospace');
-          text.setAttribute('font-weight', 'bold');
-          text.textContent = labelText;
-          arrowGroup.appendChild(text);
+      // Стрелка для выделенного сегмента
+      if (selectedSegmentIdx !== null) {
+        const allItems = [...body.map((s, i) => ({...s, type: 'body', idx: i})),
+                          ...arrows.map((a, i) => ({...a, type: 'arrow', idx: i})),
+                          ...legs.map((l, i) => ({...l, type: 'leg', idx: i}))];
+        const item = allItems[selectedSegmentIdx];
+        if (item) {
+          const midPos = (item.start + item.end) / 2;
+          const px = direction === 'horizontal' ? searchX + midPos : searchX;
+          const py = direction === 'horizontal' ? searchY : searchY + midPos;
+          if (px >= clampedX && px < clampedX + clampedW && py >= clampedY && py < clampedY + clampedH) {
+            const lx = (px - clampedX) * ps;
+            const ly = (py - clampedY) * ps;
 
-          const textWidth = labelText.length * 8.5;
-          const line = document.createElementNS(ns, 'line');
-          line.setAttribute('x1', 10 + textWidth/2);
-          line.setAttribute('y1', 25);
-          line.setAttribute('x2', lx);
-          line.setAttribute('y2', ly);
-          line.setAttribute('stroke', '#00f');
-          line.setAttribute('stroke-width', '2');
-          line.setAttribute('marker-end', 'url(#arrowhead)');
-          arrowGroup.appendChild(line);
+            const arrowGroup = document.createElementNS(ns, 'g');
+            const coordName = direction === 'horizontal' ? 'x' : 'y';
+            const startCoord = direction === 'horizontal' ? searchX + item.start : searchY + item.start;
+            const endCoord = direction === 'horizontal' ? searchX + item.end : searchY + item.end;
+            const typeLabel = item.type === 'body' ? 'ТЕЛО' : item.type === 'arrow' ? 'СТРЕЛКА' : 'НОЖКА';
+            const labelText = coordName + '=' + startCoord + '-:-' + endCoord + ' — ' + typeLabel;
 
-          const circle = document.createElementNS(ns, 'circle');
-          circle.setAttribute('cx', lx);
-          circle.setAttribute('cy', ly);
-          circle.setAttribute('r', 8);
-          circle.setAttribute('fill', 'none');
-          circle.setAttribute('stroke', '#00f');
-          circle.setAttribute('stroke-width', '2');
-          arrowGroup.appendChild(circle);
+            const text = document.createElementNS(ns, 'text');
+            text.setAttribute('x', 10);
+            text.setAttribute('y', 20);
+            text.setAttribute('fill', '#00f');
+            text.setAttribute('font-size', '14');
+            text.setAttribute('font-family', 'monospace');
+            text.setAttribute('font-weight', 'bold');
+            text.textContent = labelText;
+            arrowGroup.appendChild(text);
 
-          svgOverlay4.appendChild(arrowGroup);
+            const textWidth = labelText.length * 8.5;
+            const line = document.createElementNS(ns, 'line');
+            line.setAttribute('x1', 10 + textWidth/2);
+            line.setAttribute('y1', 25);
+            line.setAttribute('x2', lx);
+            line.setAttribute('y2', ly);
+            line.setAttribute('stroke', '#00f');
+            line.setAttribute('stroke-width', '2');
+            arrowGroup.appendChild(line);
+
+            const circle = document.createElementNS(ns, 'circle');
+            circle.setAttribute('cx', lx);
+            circle.setAttribute('cy', ly);
+            circle.setAttribute('r', 8);
+            circle.setAttribute('fill', 'none');
+            circle.setAttribute('stroke', '#00f');
+            circle.setAttribute('stroke-width', '2');
+            arrowGroup.appendChild(circle);
+
+            svgOverlay4.appendChild(arrowGroup);
+          }
         }
       }
     }
@@ -577,14 +597,7 @@
   }
   function hideTooltip() { svgTooltip.style.display = 'none'; }
 
-  function interpretSegment(seg) {
-    if (seg.type === 'break') return 'ОБРЫВ';
-    if (seg.type === 'arrow') return 'СТРЕЛКА (толщина=' + seg.thickness + ', типичная=' + seg.typicalThickness + ')';
-    if (seg.type === 'thin') return 'ИСТОНЧЕНИЕ (толщина=' + seg.thickness + ')';
-    return 'НОРМА (толщина=' + seg.thickness + ')';
-  }
-
-  function renderReport(headerLines, segments, direction) {
+  function renderReport(headerLines, body, arrows, legs, direction) {
     reportWrap.innerHTML = '';
     reportLineEls = {};
     headerLines.forEach(t => {
@@ -593,21 +606,34 @@
       d.textContent = t;
       reportWrap.appendChild(d);
     });
-    segments.forEach((seg, i) => {
+
+    const allItems = [
+      ...body.map((s, i) => ({...s, type: 'body', idx: i})),
+      ...arrows.map((a, i) => ({...a, type: 'arrow', idx: i})),
+      ...legs.map((l, i) => ({...l, type: 'leg', idx: i}))
+    ];
+
+    allItems.forEach((item, i) => {
       const d = document.createElement('div');
       d.className = 'report-line chg';
       d.dataset.idx = i;
       const coordName = direction === 'horizontal' ? 'x' : 'y';
-      const startCoord = direction === 'horizontal' ? lastAnalysisResult.searchX + seg.start : lastAnalysisResult.searchY + seg.start;
-      const endCoord = direction === 'horizontal' ? lastAnalysisResult.searchX + seg.end : lastAnalysisResult.searchY + seg.end;
-      d.textContent = '  ' + (i+1) + '. ' + coordName + '=' + startCoord + ' -:- ' + coordName + '=' + endCoord + ' — ' + interpretSegment(seg);
+      const startCoord = direction === 'horizontal' ? lastAnalysisResult.searchX + item.start : lastAnalysisResult.searchY + item.start;
+      const endCoord = direction === 'horizontal' ? lastAnalysisResult.searchX + item.end : lastAnalysisResult.searchY + item.end;
+      
+      let label = '';
+      if (item.type === 'body') label = 'ТЕЛО (толщина=' + item.thickness + ')';
+      else if (item.type === 'arrow') label = 'СТРЕЛКА (толщина=' + item.thickness + ', типичная=' + item.typicalThickness + ')';
+      else if (item.type === 'leg') label = 'НОЖКА (толщина=' + item.thickness + ')';
+      
+      d.textContent = '  ' + (i+1) + '. ' + coordName + '=' + startCoord + ' -:- ' + coordName + '=' + endCoord + ' — ' + label;
       d.addEventListener('mouseenter', () => d.classList.add('hl'));
       d.addEventListener('mouseleave', () => d.classList.remove('hl'));
       d.addEventListener('click', () => {
         selectedSegmentIdx = i;
         Object.values(reportLineEls).forEach(el => el.classList.remove('hl'));
         d.classList.add('hl');
-        const midPos = (seg.start + seg.end) / 2;
+        const midPos = (item.start + item.end) / 2;
         const px = direction === 'horizontal' ? lastAnalysisResult.searchX + midPos : lastAnalysisResult.searchX;
         const py = direction === 'horizontal' ? lastAnalysisResult.searchY : lastAnalysisResult.searchY + midPos;
         const cssScaleX = linesCanvas.clientWidth / imgW;
@@ -654,7 +680,7 @@
     }
 
     if (!found) {
-      renderReport(['Лупа в пустом месте.', 'Перемести лупу на линию.'], [], null);
+      renderReport(['Лупа в пустом месте.', 'Перемести лупу на линию.'], [], [], [], null);
       return;
     }
 
@@ -666,25 +692,18 @@
 
     const direction = vertLen > horizLen ? 'vertical' : 'horizontal';
     const result = Marking.analyzeLineAt(imageData, searchX, searchY, direction, { thicknessThreshold: 0.3 });
-    lastAnalysisResult = { segments: result.segments, direction, searchX, searchY, arrows: result.arrows, typicalThickness: result.typicalThickness };
+    lastAnalysisResult = { body: result.body, arrows: result.arrows, legs: result.legs, direction, searchX, searchY, typicalThickness: result.typicalThickness };
 
     const header = [];
     header.push('=== ОТЧЁТ АНАЛИЗА ЛИНИИ ===');
     header.push('Точка анализа: (' + searchX + ', ' + searchY + ')' + (cx !== searchX || cy !== searchY ? '  [смещено с ' + cx + ',' + cy + ']' : ''));
     header.push('Направление: ' + (direction === 'horizontal' ? 'горизонтальное' : 'вертикальное') + '  (обрыв: H=' + horizLen + 'px, V=' + vertLen + 'px)');
     header.push('Характерная толщина: ' + result.typicalThickness + ' px');
-    header.push('Сегментов: ' + result.segments.length);
-    if (result.arrows && result.arrows.length > 0) {
-      header.push('Найдено стрелок: ' + result.arrows.length);
-      result.arrows.forEach((a, i) => {
-        const coordName = direction === 'horizontal' ? 'x' : 'y';
-        const startCoord = direction === 'horizontal' ? searchX + a.start : searchY + a.start;
-        const endCoord = direction === 'horizontal' ? searchX + a.end : searchY + a.end;
-        header.push('  Стрелка ' + (i+1) + ': ' + coordName + '=' + startCoord + ' → ' + coordName + '=' + endCoord + ' (макс. толщина=' + a.maxThickness + ')');
-      });
-    }
+    header.push('Тело линии: ' + result.body.length + ' сегментов');
+    header.push('Стрелок: ' + result.arrows.length);
+    header.push('Ножек: ' + result.legs.length);
 
-    renderReport(header, result.segments, direction);
+    renderReport(header, result.body, result.arrows, result.legs, direction);
 
     const ctx = linesCanvas.getContext('2d');
     ctx.clearRect(0, 0, imgW, imgH);
@@ -715,8 +734,7 @@
     linesStatsTip.textContent =
       'Точка: (' + searchX + ',' + searchY + ')\nНаправление: ' + direction +
       '\nХарактерная толщина: ' + result.typicalThickness +
-      '\nСегментов: ' + result.segments.length +
-      '\nСтрелок: ' + (result.arrows ? result.arrows.length : 0);
+      '\nТело: ' + result.body.length + ' | Стрелки: ' + result.arrows.length + ' | Ножки: ' + result.legs.length;
 
     drawTracing();
   }
@@ -767,19 +785,19 @@
 
   processBtn.onclick = () => {
     if (!originalImage) return;
-    if (typeof Marking === 'undefined') { renderReport(['ОШИБКА: Marking не загружен.'], [], null); return; }
+    if (typeof Marking === 'undefined') { renderReport(['ОШИБКА: Marking не загружен.'], [], [], [], null); return; }
     const imageData = originalCanvas.getContext('2d').getImageData(0, 0, imgW, imgH);
     let result;
     try {
       result = Marking.removeMarking(imageData, { axisBand: 3, minTextSize: 2, maxTextSize: 600, maxAspectRatio: 3 });
-    } catch (err) { renderReport(['ОШИБКА: ' + err.message], [], null); return; }
+    } catch (err) { renderReport(['ОШИБКА: ' + err.message], [], [], [], null); return; }
     renderReport([
       '=== УДАЛЕНИЕ РАЗМЕТКИ ===',
       'Размер: ' + result.stats.width + '×' + result.stats.height,
       'Удалено оси: ' + result.stats.axisPx + ' px',
       'Сохранено вала: ' + result.stats.keptVal + ' px',
       'Удалено текста: ' + result.stats.textPx + ' px (' + result.stats.textBlobs + ' блобов)'
-    ], [], null);
+    ], [], [], [], null);
   };
 
   function applyZoom() {
