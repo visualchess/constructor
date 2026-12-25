@@ -134,7 +134,7 @@
 
 <div class="header">
   <h1>Тест удаления разметки</h1>
-  <span class="ver" id="versionDisplay">HTML v0.7.0 (25.12.2026 15:00)</span>
+  <span class="ver" id="versionDisplay">HTML v0.7.1 (25.12.2026 16:00)</span>
   <div class="upload-box" id="dropZone">Загрузить чертёж</div>
   <input type="file" id="fileInput" accept="image/*" style="display:none">
   <button id="linesBtn" disabled>Найти прямые</button>
@@ -240,7 +240,7 @@
   const svgTooltip = document.getElementById('svgTooltip');
 
   if (typeof Marking !== 'undefined' && Marking.VERSION) {
-    versionDisplay.textContent = 'marking.js ' + Marking.VERSION + ' | HTML v0.7.0 (25.12.2026 15:00)';
+    versionDisplay.textContent = 'marking.js ' + Marking.VERSION + ' | HTML v0.7.1 (25.12.2026 16:00)';
   }
 
   dropZone.onclick = () => fileInput.click();
